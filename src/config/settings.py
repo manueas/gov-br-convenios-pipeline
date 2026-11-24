@@ -1,0 +1,96 @@
+"""Carregamento seguro de configurações via variáveis de ambiente (.env / os.getenv)."""
+
+from dataclasses import dataclass, field
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from src.core.exceptions import ConfigurationError
+
+
+@dataclass(frozen=True)
+class HTTPConfig:
+    """Parâmetros de resiliência e controle de taxa para chamadas HTTP."""
+
+    timeout_seconds: int = 30
+    max_retries: int = 4
+    backoff_factor: float = 1.5
+    transparencia_rate_limit_per_min: int = 60
+
+
+@dataclass(frozen=True)
+class DatabricksConfig:
+    """Parâmetros do Unity Catalog (usados quando EXECUTION_ENV=databricks)."""
+
+    catalog: str = "workspace"
+    schema_landing: str = "landing"
+    schema_bronze: str = "bronze"
+    schema_silver: str = "silver"
+    schema_gold: str = "gold"
+
+
+@dataclass(frozen=True)
+class PipelineSettings:
+    """Configuração central imutável do pipeline."""
+
+    transparencia_api_key: str = field(repr=False)
+    data_inicio: str = "01/01/2025"
+    data_fim: str = "31/03/2025"
+    max_paginas_convenios: int = 10
+    execution_env: str = "local"
+    output_dir: Path = Path("output")
+    local_data_dir: Path = Path("data")
+    http: HTTPConfig = field(default_factory=HTTPConfig)
+    databricks: DatabricksConfig = field(default_factory=DatabricksConfig)
+
+    @classmethod
+    def from_env(
+        cls,
+        env_file: str | Path | None = None,
+        require_api_key: bool = True,
+    ) -> "PipelineSettings":
+        """Carrega e valida as configurações a partir das variáveis de ambiente."""
+        load_dotenv(dotenv_path=env_file, override=False)
+
+        api_key = os.getenv("TRANSPARENCIA_API_KEY", "").strip()
+        if require_api_key and (not api_key or api_key == "sua_chave_aqui"):
+            raise ConfigurationError(
+                "Variável TRANSPARENCIA_API_KEY não configurada. "
+                "Defina a chave no arquivo .env ou no ambiente de execução."
+            )
+
+        execution_env = os.getenv("EXECUTION_ENV", "local").strip().lower()
+        if execution_env not in {"local", "databricks"}:
+            raise ConfigurationError(
+                f"EXECUTION_ENV inválido: '{execution_env}'. Use 'local' ou 'databricks'."
+            )
+
+        http_cfg = HTTPConfig(
+            timeout_seconds=int(os.getenv("HTTP_TIMEOUT_SECONDS", "30")),
+            max_retries=int(os.getenv("HTTP_MAX_RETRIES", "4")),
+            backoff_factor=float(os.getenv("HTTP_BACKOFF_FACTOR", "1.5")),
+            transparencia_rate_limit_per_min=int(
+                os.getenv("TRANSPARENCIA_RATE_LIMIT_PER_MIN", "60")
+            ),
+        )
+
+        databricks_cfg = DatabricksConfig(
+            catalog=os.getenv("DATABRICKS_CATALOG", "workspace"),
+            schema_landing=os.getenv("DATABRICKS_SCHEMA_LANDING", "landing"),
+            schema_bronze=os.getenv("DATABRICKS_SCHEMA_BRONZE", "bronze"),
+            schema_silver=os.getenv("DATABRICKS_SCHEMA_SILVER", "silver"),
+            schema_gold=os.getenv("DATABRICKS_SCHEMA_GOLD", "gold"),
+        )
+
+        return cls(
+            transparencia_api_key=api_key,
+            data_inicio=os.getenv("DATA_INICIO", "01/01/2025"),
+            data_fim=os.getenv("DATA_FIM", "31/03/2025"),
+            max_paginas_convenios=int(os.getenv("MAX_PAGINAS_CONVENIOS", "10")),
+            execution_env=execution_env,
+            output_dir=Path(os.getenv("OUTPUT_DIR", "output")),
+            local_data_dir=Path(os.getenv("LOCAL_DATA_DIR", "data")),
+            http=http_cfg,
+            databricks=databricks_cfg,
+        )
