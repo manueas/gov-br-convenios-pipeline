@@ -1,0 +1,83 @@
+WITH dim_uf AS (
+    SELECT DISTINCT
+        sigla_uf,
+        nome_uf,
+        nome_regiao,
+        populacao_uf
+    FROM silver_ibge_localidades_pop
+),
+base_enriquecida AS (
+    SELECT
+        c.id_convenio,
+        c.numero_convenio,
+        c.objeto_convenio,
+        c.situacao,
+        c.data_inicio_vigencia,
+        c.data_fim_vigencia,
+        c.data_publicacao,
+        c.ano,
+        c.mes,
+        c.ano_mes,
+        c.orgao_maximo,
+        c.orgao_vinculado,
+        c.funcao_governo,
+        c.nome_convenente,
+        c.cnpj_convenente,
+        c.codigo_ibge_municipio,
+        c.nome_municipio,
+        c.sigla_uf,
+        COALESCE(u.nome_uf, 'NAO_INFORMADO') AS nome_uf,
+        COALESCE(u.nome_regiao, 'NAO_INFORMADO') AS nome_regiao,
+        COALESCE(u.populacao_uf, 0) AS populacao_uf,
+        c.valor_global,
+        c.valor_liberado,
+        CASE
+            WHEN c.valor_global > 0 THEN ROUND(c.valor_liberado / c.valor_global, 4)
+            ELSE 0.0
+        END AS taxa_execucao_financeira,
+        CASE
+            WHEN COALESCE(u.populacao_uf, 0) > 0 THEN ROUND(c.valor_global / u.populacao_uf, 6)
+            ELSE 0.0
+        END AS valor_per_capita_uf,
+        CASE
+            WHEN c.data_fim_vigencia IS NOT NULL AND c.data_inicio_vigencia IS NOT NULL
+            THEN DATEDIFF(c.data_fim_vigencia, c.data_inicio_vigencia)
+            ELSE NULL
+        END AS duracao_vigencia_dias,
+        CASE
+            WHEN c.valor_global < 250000 THEN 'PEQUENO'
+            WHEN c.valor_global < 1000000 THEN 'MEDIO'
+            WHEN c.valor_global < 5000000 THEN 'GRANDE'
+            ELSE 'ESTRATEGICO'
+        END AS faixa_valor,
+        COALESCE(ipca_uf.ipca_mensal_pct, ipca_br.ipca_mensal_pct) AS ipca_mensal_pct,
+        CASE
+            WHEN ipca_uf.ipca_mensal_pct IS NOT NULL THEN 'REGIONAL_UF'
+            WHEN ipca_br.ipca_mensal_pct IS NOT NULL THEN 'NACIONAL_FALLBACK'
+            ELSE 'INDISPONIVEL'
+        END AS tipo_referencia_ipca,
+        d.dolar_ptax_medio,
+        CASE
+            WHEN d.dolar_ptax_medio > 0 THEN ROUND(c.valor_global / d.dolar_ptax_medio, 2)
+            ELSE NULL
+        END AS valor_global_usd,
+        CASE
+            WHEN d.dolar_ptax_medio > 0 THEN ROUND(c.valor_liberado / d.dolar_ptax_medio, 2)
+            ELSE NULL
+        END AS valor_liberado_usd
+    FROM silver_convenios c
+    LEFT JOIN dim_uf u
+        ON c.sigla_uf = u.sigla_uf
+    LEFT JOIN silver_ibge_ipca_regional ipca_uf
+        ON c.ano_mes = ipca_uf.ano_mes AND c.sigla_uf = ipca_uf.sigla_uf
+    LEFT JOIN silver_ibge_ipca_regional ipca_br
+        ON c.ano_mes = ipca_br.ano_mes AND ipca_br.sigla_uf = 'BR'
+    LEFT JOIN silver_bcb_dolar_mensal d
+        ON c.ano_mes = d.ano_mes
+)
+SELECT
+    *,
+    COUNT(*) OVER (PARTITION BY cnpj_convenente) AS qtd_convenios_convenente,
+    ROUND(SUM(valor_global) OVER (PARTITION BY cnpj_convenente), 2) AS valor_total_convenente,
+    DENSE_RANK() OVER (PARTITION BY sigla_uf ORDER BY valor_global DESC) AS ranking_valor_na_uf
+FROM base_enriquecida
