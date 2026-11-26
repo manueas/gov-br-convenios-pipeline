@@ -1,0 +1,61 @@
+{
+  "name": "gov-br-convenios-medallion-pipeline",
+  "max_concurrent_runs": 1,
+  "schedule": {
+    "quartz_cron_expression": "0 0 3 * * ?",
+    "timezone_id": "America/Fortaleza",
+    "pause_status": "PAUSED"
+  },
+  "tasks": [
+    {
+      "task_key": "01_ingestao_bronze",
+      "notebook_task": {
+        "notebook_path": "notebooks/01_ingestao_bronze",
+        "source": "GIT"
+      },
+      "max_retries": 2,
+      "min_retry_interval_millis": 60000
+    },
+    {
+      "task_key": "02_transformacao_silver",
+      "depends_on": [
+        {
+          "task_key": "01_ingestao_bronze"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "notebooks/02_transformacao_silver",
+        "source": "GIT"
+      },
+      "max_retries": 1,
+      "min_retry_interval_millis": 30000
+    },
+    {
+      "task_key": "03_enriquecimento_gold",
+      "depends_on": [
+        {
+          "task_key": "02_transformacao_silver"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "notebooks/03_enriquecimento_gold",
+        "source": "GIT"
+      },
+      "max_retries": 1,
+      "min_retry_interval_millis": 30000
+    },
+    {
+      "task_key": "04_data_quality_e_export",
+      "depends_on": [
+        {
+          "task_key": "03_enriquecimento_gold"
+        }
+      ],
+      "notebook_task": {
+        "notebook_path": "notebooks/04_data_quality_e_export",
+        "source": "GIT"
+      },
+      "max_retries": 0
+    }
+  ]
+}
