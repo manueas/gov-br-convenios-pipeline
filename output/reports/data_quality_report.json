@@ -1,0 +1,110 @@
+{
+  "dataset_name": "gold_convenios_enriquecidos",
+  "executed_at_utc": "2026-11-26T15:06:46.624016+00:00",
+  "total_rows": 193,
+  "summary": {
+    "total_rules": 12,
+    "passed_rules": 12,
+    "failed_rules": 0,
+    "critical_failures": 0,
+    "status": "PASSED"
+  },
+  "results": [
+    {
+      "rule_name": "row_count_check",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 193,
+      "threshold": ">=1",
+      "details": "Total de registros (193) atende ao mínimo (1)."
+    },
+    {
+      "rule_name": "schema_validation",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 9,
+      "threshold": 9,
+      "details": "Schema validado com sucesso."
+    },
+    {
+      "rule_name": "uniqueness_id_convenio",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Chave (id_convenio) 100% única em 193 registros."
+    },
+    {
+      "rule_name": "null_ratio_id_convenio",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.0",
+      "details": "Coluna 'id_convenio' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_ano",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.0",
+      "details": "Coluna 'ano' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_mes",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.0",
+      "details": "Coluna 'mes' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_sigla_uf",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.05",
+      "details": "Coluna 'sigla_uf' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_valor_global",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.0",
+      "details": "Coluna 'valor_global' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "range_check_valor_global",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_global' estão dentro do intervalo [0.0, None]."
+    },
+    {
+      "rule_name": "range_check_valor_liberado",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_liberado' estão dentro do intervalo [0.0, None]."
+    },
+    {
+      "rule_name": "range_check_mes",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'mes' estão dentro do intervalo [1, 12]."
+    },
+    {
+      "rule_name": "range_check_taxa_execucao_financeira",
+      "passed": true,
+      "severity": "WARNING",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'taxa_execucao_financeira' estão dentro do intervalo [0.0, None]."
+    }
+  ]
+}

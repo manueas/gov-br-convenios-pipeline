@@ -1,0 +1,13 @@
+dataset_name,executed_at_utc,rule_name,severity,passed,metric_value,threshold,details
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,row_count_check,CRITICAL,True,193,>=1,Total de registros (193) atende ao mínimo (1).
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,schema_validation,CRITICAL,True,9,9,Schema validado com sucesso.
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,uniqueness_id_convenio,CRITICAL,True,0,0,Chave (id_convenio) 100% única em 193 registros.
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,null_ratio_id_convenio,CRITICAL,True,0.0,<=0.0,Coluna 'id_convenio' possui 0/193 nulos (0.00%).
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,null_ratio_ano,CRITICAL,True,0.0,<=0.0,Coluna 'ano' possui 0/193 nulos (0.00%).
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,null_ratio_mes,CRITICAL,True,0.0,<=0.0,Coluna 'mes' possui 0/193 nulos (0.00%).
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,null_ratio_sigla_uf,CRITICAL,True,0.0,<=0.05,Coluna 'sigla_uf' possui 0/193 nulos (0.00%).
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,null_ratio_valor_global,CRITICAL,True,0.0,<=0.0,Coluna 'valor_global' possui 0/193 nulos (0.00%).
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,range_check_valor_global,CRITICAL,True,0,0,"Todos os valores de 'valor_global' estão dentro do intervalo [0.0, None]."
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,range_check_valor_liberado,CRITICAL,True,0,0,"Todos os valores de 'valor_liberado' estão dentro do intervalo [0.0, None]."
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,range_check_mes,CRITICAL,True,0,0,"Todos os valores de 'mes' estão dentro do intervalo [1, 12]."
+gold_convenios_enriquecidos,2026-11-26T15:06:46.624016+00:00,range_check_taxa_execucao_financeira,WARNING,True,0,0,"Todos os valores de 'taxa_execucao_financeira' estão dentro do intervalo [0.0, None]."
