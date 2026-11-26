@@ -5,9 +5,11 @@
 
 # COMMAND ----------
 
+import builtins
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 repo_root = str(Path.cwd().parent)
 if repo_root not in sys.path:
@@ -23,6 +25,14 @@ print("Testes unitários aprovados! Iniciando pipeline Medallion...")
 
 # COMMAND ----------
 
+dbutils: Any = globals().get("dbutils")
+if dbutils is None:
+    dbutils = getattr(builtins, "dbutils", None)
+if dbutils is None:
+    raise RuntimeError(
+        "Objeto 'dbutils' não encontrado. Execute este notebook no ambiente Databricks."
+    )
+
 steps = [
     ("./01_ingestao_bronze", 1800),
     ("./02_transformacao_silver", 1800),
@@ -30,7 +40,7 @@ steps = [
     ("./04_data_quality_e_export", 1800),
 ]
 
-execution_summary = {}
+execution_summary: dict[str, Any] = {}
 
 for notebook_path, timeout_sec in steps:
     print(f"Executando {notebook_path}...")
