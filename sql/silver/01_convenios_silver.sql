@@ -9,9 +9,9 @@ WITH base AS (
         TO_DATE(dataPublicacao, 'dd/MM/yyyy') AS data_publicacao,
         COALESCE(CAST(valor AS DECIMAL(18, 2)), CAST(0.00 AS DECIMAL(18, 2))) AS valor_global,
         COALESCE(CAST(valorLiberado AS DECIMAL(18, 2)), CAST(0.00 AS DECIMAL(18, 2))) AS valor_liberado,
-        COALESCE(TRIM(unidadeGestora.orgaoVinculado.orgaoMaximo.nome), 'NAO_INFORMADO') AS orgao_maximo,
+        COALESCE(TRIM(unidadeGestora.orgaoMaximo.nome), 'NAO_INFORMADO') AS orgao_maximo,
         COALESCE(TRIM(unidadeGestora.orgaoVinculado.nome), 'NAO_INFORMADO') AS orgao_vinculado,
-        COALESCE(TRIM(subfuncao.funcao.descricao), 'NAO_INFORMADO') AS funcao_governo,
+        COALESCE(TRIM(subfuncao.funcao.descricaoFuncao), 'NAO_INFORMADO') AS funcao_governo,
         COALESCE(TRIM(convenente.nome), 'NAO_INFORMADO') AS nome_convenente,
         COALESCE(
             REGEXP_REPLACE(CAST(convenente.cnpjFormatado AS STRING), '[^0-9]', ''),

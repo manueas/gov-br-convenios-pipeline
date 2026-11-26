@@ -33,12 +33,10 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "valor": 1000000.0,
             "valorLiberado": 500000.0,
             "unidadeGestora": {
-                "orgaoVinculado": {
-                    "nome": "Secretaria Nacional",
-                    "orgaoMaximo": {"nome": "Ministério das Cidades"},
-                }
+                "orgaoVinculado": {"nome": "Secretaria Nacional"},
+                "orgaoMaximo": {"nome": "Ministério das Cidades"}
             },
-            "subfuncao": {"funcao": {"descricao": "Urbanismo"}},
+            "subfuncao": {"funcao": {"descricaoFuncao": "Urbanismo"}},
             "convenente": {"nome": "Prefeitura de Fortaleza", "cnpjFormatado": "07.954.605/0001-60"},
             "municipio": {"codigoIBGE": "2304400", "nomeIBGE": "FORTALEZA", "uf": {"sigla": "CE"}},
         },
@@ -53,12 +51,10 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "valor": 1000000.0,
             "valorLiberado": 200000.0,
             "unidadeGestora": {
-                "orgaoVinculado": {
-                    "nome": "Secretaria Nacional",
-                    "orgaoMaximo": {"nome": "Ministério das Cidades"},
-                }
+                "orgaoVinculado": {"nome": "Secretaria Nacional"},
+                "orgaoMaximo": {"nome": "Ministério das Cidades"}
             },
-            "subfuncao": {"funcao": {"descricao": "Urbanismo"}},
+            "subfuncao": {"funcao": {"descricaoFuncao": "Urbanismo"}},
             "convenente": {"nome": "Prefeitura de Fortaleza", "cnpjFormatado": "07.954.605/0001-60"},
             "municipio": {"codigoIBGE": "2304400", "nomeIBGE": "FORTALEZA", "uf": {"sigla": "CE"}},
         },
@@ -73,12 +69,10 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "valor": 2000000.0,
             "valorLiberado": 1000000.0,
             "unidadeGestora": {
-                "orgaoVinculado": {
-                    "nome": "Fundo Nacional de Saúde",
-                    "orgaoMaximo": {"nome": "Ministério da Saúde"},
-                }
+                "orgaoVinculado": {"nome": "Fundo Nacional de Saúde"},
+                "orgaoMaximo": {"nome": "Ministério da Saúde"}
             },
-            "subfuncao": {"funcao": {"descricao": "Saúde"}},
+            "subfuncao": {"funcao": {"descricaoFuncao": "Saúde"}},
             "convenente": {"nome": "Estado do Tocantins", "cnpjFormatado": "01.786.029/0001-03"},
             "municipio": {"codigoIBGE": "1721000", "nomeIBGE": "PALMAS", "uf": {"sigla": "TO"}},
         },
