@@ -4,9 +4,18 @@ WITH base AS (
         TRIM(CAST(dimConvenio.numero AS STRING)) AS numero_convenio,
         COALESCE(TRIM(CAST(dimConvenio.objeto AS STRING)), 'NAO_INFORMADO') AS objeto_convenio,
         COALESCE(TRIM(CAST(situacao AS STRING)), 'DESCONHECIDA') AS situacao,
-        TO_DATE(dataInicioVigencia, 'dd/MM/yyyy') AS data_inicio_vigencia,
-        TO_DATE(dataFinalVigencia, 'dd/MM/yyyy') AS data_fim_vigencia,
-        TO_DATE(dataPublicacao, 'dd/MM/yyyy') AS data_publicacao,
+        COALESCE(
+            TO_DATE(dataInicioVigencia, 'yyyy-MM-dd'),
+            TO_DATE(dataInicioVigencia, 'dd/MM/yyyy')
+        ) AS data_inicio_vigencia,
+        COALESCE(
+            TO_DATE(dataFinalVigencia, 'yyyy-MM-dd'),
+            TO_DATE(dataFinalVigencia, 'dd/MM/yyyy')
+        ) AS data_fim_vigencia,
+        COALESCE(
+            TO_DATE(dataPublicacao, 'yyyy-MM-dd'),
+            TO_DATE(dataPublicacao, 'dd/MM/yyyy')
+        ) AS data_publicacao,
         COALESCE(CAST(valor AS DECIMAL(18, 2)), CAST(0.00 AS DECIMAL(18, 2))) AS valor_global,
         COALESCE(CAST(valorLiberado AS DECIMAL(18, 2)), CAST(0.00 AS DECIMAL(18, 2))) AS valor_liberado,
         COALESCE(TRIM(unidadeGestora.orgaoMaximo.nome), 'NAO_INFORMADO') AS orgao_maximo,

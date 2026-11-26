@@ -32,8 +32,8 @@ base_enriquecida AS (
         c.valor_global,
         c.valor_liberado,
         CASE
-            WHEN c.valor_global > 0 THEN ROUND(c.valor_liberado / c.valor_global, 4)
-            ELSE 0.0
+            WHEN c.valor_global > 0 THEN CAST(ROUND(c.valor_liberado / c.valor_global, 4) AS DOUBLE)
+            ELSE CAST(0.0 AS DOUBLE)
         END AS taxa_execucao_financeira,
         CASE
             WHEN COALESCE(u.populacao_uf, 0) > 0 THEN ROUND(c.valor_global / u.populacao_uf, 6)
