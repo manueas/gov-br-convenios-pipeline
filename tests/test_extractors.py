@@ -7,6 +7,17 @@ from src.extractors.ibge_extractor import IBGEExtractor
 from src.extractors.transparencia_extractor import TransparenciaConveniosExtractor
 
 
+def test_transparencia_build_monthly_windows() -> None:
+    windows = TransparenciaConveniosExtractor.build_monthly_windows(
+        "01/01/2025", "31/03/2025"
+    )
+    assert windows == [
+        ("01/01/2025", "31/01/2025"),
+        ("01/02/2025", "28/02/2025"),
+        ("01/03/2025", "31/03/2025"),
+    ]
+
+
 def test_transparencia_extractor_paginates_and_stops_on_empty() -> None:
     mock_client = MagicMock()
     mock_client.get_json.side_effect = [
@@ -19,7 +30,7 @@ def test_transparencia_extractor_paginates_and_stops_on_empty() -> None:
         http_client=mock_client,
         api_key="token_teste",
         data_inicio="01/01/2025",
-        data_fim="31/03/2025",
+        data_fim="31/01/2025",
         max_pages=5,
     )
     result = extractor.extract()

@@ -1,13 +1,15 @@
 """Extrator de Convênios Federais do Portal da Transparência (CGU)."""
 
-from typing import Any, Dict, List
+import calendar
+from datetime import datetime
+from typing import Any, Dict, List, Tuple
 
 from src.core.http_client import ResilientHTTPClient
 from src.extractors.base import BaseExtractor
 
 
 class TransparenciaConveniosExtractor(BaseExtractor):
-    """Extrai convênios federais paginados por janela de data inicial e final."""
+    """Extrai convênios federais paginados, fatiando o período em janelas de até 1 mês."""
 
     source_name = "transparencia_convenios"
     BASE_URL = "https://api.portaldatransparencia.gov.br/api-de-dados/convenios"
@@ -26,38 +28,66 @@ class TransparenciaConveniosExtractor(BaseExtractor):
         self._data_fim = data_fim
         self._max_pages = max_pages
 
+    @staticmethod
+    def build_monthly_windows(data_inicio: str, data_fim: str) -> List[Tuple[str, str]]:
+        """Divide um intervalo DD/MM/YYYY em janelas mensais (limite da API CGU)."""
+        start = datetime.strptime(data_inicio, "%d/%m/%Y")
+        end = datetime.strptime(data_fim, "%d/%m/%Y")
+        windows: List[Tuple[str, str]] = []
+
+        curr = start
+        while curr <= end:
+            last_day = calendar.monthrange(curr.year, curr.month)[1]
+            month_end = datetime(curr.year, curr.month, last_day)
+            window_end = min(month_end, end)
+            windows.append((curr.strftime("%d/%m/%Y"), window_end.strftime("%d/%m/%Y")))
+
+            if curr.month == 12:
+                curr = datetime(curr.year + 1, 1, 1)
+            else:
+                curr = datetime(curr.year, curr.month + 1, 1)
+
+        return windows
+
     def extract(self) -> List[Dict[str, Any]]:
-        """Percorre as páginas da API até atingir max_pages ou página vazia."""
+        """Percorre as janelas mensais e páginas da API até max_pages ou página vazia."""
         headers = {
             "chave-api-dados": self._api_key,
             "Accept": "application/json",
         }
         records: List[Dict[str, Any]] = []
+        windows = self.build_monthly_windows(self._data_inicio, self._data_fim)
 
-        for page in range(1, self._max_pages + 1):
-            params = {
-                "dataInicial": self._data_inicio,
-                "dataFinal": self._data_fim,
-                "pagina": page,
-            }
-            self._logger.info(
-                "Extraindo Convênios CGU | período=%s..%s | página=%d/%d",
-                self._data_inicio,
-                self._data_fim,
-                page,
-                self._max_pages,
-            )
-            payload = self._http_client.get_json(
-                url=self.BASE_URL,
-                params=params,
-                headers=headers,
-            )
+        for win_start, win_end in windows:
+            for page in range(1, self._max_pages + 1):
+                params = {
+                    "dataInicial": win_start,
+                    "dataFinal": win_end,
+                    "pagina": page,
+                }
+                self._logger.info(
+                    "Extraindo Convênios CGU | janela=%s..%s | página=%d/%d",
+                    win_start,
+                    win_end,
+                    page,
+                    self._max_pages,
+                )
+                payload = self._http_client.get_json(
+                    url=self.BASE_URL,
+                    params=params,
+                    headers=headers,
+                )
 
-            if not isinstance(payload, list) or len(payload) == 0:
-                self._logger.info("Fim da paginação na página %d.", page)
-                break
+                if not isinstance(payload, list) or len(payload) == 0:
+                    self._logger.info(
+                        "Fim da paginação na janela %s..%s (página %d).",
+                        win_start,
+                        win_end,
+                        page,
+                    )
+                    break
 
-            records.extend(payload)
+                records.extend(payload)
 
         self._logger.info("Total de convênios extraídos: %d", len(records))
         return records
