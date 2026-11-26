@@ -24,8 +24,7 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
     raw_convenios = [
         {
             "id": 1001,
-            "numero": "90001/2025",
-            "objeto": "Pavimentação",
+            "dimConvenio": {"numero": "90001/2025", "objeto": "Pavimentação"},
             "situacao": "Em execução",
             "dataInicioVigencia": "10/01/2025",
             "dataFinalVigencia": "10/07/2025",
@@ -34,16 +33,19 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "valorLiberado": 500000.0,
             "unidadeGestora": {
                 "orgaoVinculado": {"nome": "Secretaria Nacional"},
-                "orgaoMaximo": {"nome": "Ministério das Cidades"}
+                "orgaoMaximo": {"nome": "Ministério das Cidades"},
             },
             "subfuncao": {"funcao": {"descricaoFuncao": "Urbanismo"}},
             "convenente": {"nome": "Prefeitura de Fortaleza", "cnpjFormatado": "07.954.605/0001-60"},
-            "municipio": {"codigoIBGE": "2304400", "nomeIBGE": "FORTALEZA", "uf": {"sigla": "CE"}},
+            "municipioConvenente": {
+                "codigoIBGE": "2304400",
+                "nomeIBGE": "FORTALEZA",
+                "uf": {"sigla": "CEARÁ", "nome": "CE"},
+            },
         },
         {
             "id": 1001,
-            "numero": "90001/2025",
-            "objeto": "Pavimentação (duplicado antigo)",
+            "dimConvenio": {"numero": "90001/2025", "objeto": "Pavimentação (duplicado antigo)"},
             "situacao": "Em execução",
             "dataInicioVigencia": "10/01/2025",
             "dataFinalVigencia": "10/07/2025",
@@ -52,16 +54,19 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "valorLiberado": 200000.0,
             "unidadeGestora": {
                 "orgaoVinculado": {"nome": "Secretaria Nacional"},
-                "orgaoMaximo": {"nome": "Ministério das Cidades"}
+                "orgaoMaximo": {"nome": "Ministério das Cidades"},
             },
             "subfuncao": {"funcao": {"descricaoFuncao": "Urbanismo"}},
             "convenente": {"nome": "Prefeitura de Fortaleza", "cnpjFormatado": "07.954.605/0001-60"},
-            "municipio": {"codigoIBGE": "2304400", "nomeIBGE": "FORTALEZA", "uf": {"sigla": "CE"}},
+            "municipioConvenente": {
+                "codigoIBGE": "2304400",
+                "nomeIBGE": "FORTALEZA",
+                "uf": {"sigla": "CEARÁ", "nome": "CE"},
+            },
         },
         {
             "id": 1002,
-            "numero": "90002/2025",
-            "objeto": "Hospital Regional",
+            "dimConvenio": {"numero": "90002/2025", "objeto": "Hospital Regional"},
             "situacao": "Em execução",
             "dataInicioVigencia": "15/01/2025",
             "dataFinalVigencia": "15/01/2026",
@@ -70,11 +75,15 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "valorLiberado": 1000000.0,
             "unidadeGestora": {
                 "orgaoVinculado": {"nome": "Fundo Nacional de Saúde"},
-                "orgaoMaximo": {"nome": "Ministério da Saúde"}
+                "orgaoMaximo": {"nome": "Ministério da Saúde"},
             },
             "subfuncao": {"funcao": {"descricaoFuncao": "Saúde"}},
             "convenente": {"nome": "Estado do Tocantins", "cnpjFormatado": "01.786.029/0001-03"},
-            "municipio": {"codigoIBGE": "1721000", "nomeIBGE": "PALMAS", "uf": {"sigla": "TO"}},
+            "municipioConvenente": {
+                "codigoIBGE": "1721000",
+                "nomeIBGE": "PALMAS",
+                "uf": {"sigla": "TOCANTINS", "nome": "TO"},
+            },
         },
     ]
 

@@ -1,8 +1,8 @@
 WITH base AS (
     SELECT
         CAST(id AS BIGINT) AS id_convenio,
-        TRIM(CAST(numero AS STRING)) AS numero_convenio,
-        COALESCE(TRIM(CAST(objeto AS STRING)), 'NAO_INFORMADO') AS objeto_convenio,
+        TRIM(CAST(dimConvenio.numero AS STRING)) AS numero_convenio,
+        COALESCE(TRIM(CAST(dimConvenio.objeto AS STRING)), 'NAO_INFORMADO') AS objeto_convenio,
         COALESCE(TRIM(CAST(situacao AS STRING)), 'DESCONHECIDA') AS situacao,
         TO_DATE(dataInicioVigencia, 'dd/MM/yyyy') AS data_inicio_vigencia,
         TO_DATE(dataFinalVigencia, 'dd/MM/yyyy') AS data_fim_vigencia,
@@ -17,9 +17,19 @@ WITH base AS (
             REGEXP_REPLACE(CAST(convenente.cnpjFormatado AS STRING), '[^0-9]', ''),
             '00000000000000'
         ) AS cnpj_convenente,
-        CAST(municipio.codigoIBGE AS STRING) AS codigo_ibge_municipio,
-        UPPER(TRIM(COALESCE(municipio.uf.sigla, 'ND'))) AS sigla_uf,
-        TRIM(COALESCE(municipio.nomeIBGE, 'NAO_INFORMADO')) AS nome_municipio
+        CAST(municipioConvenente.codigoIBGE AS STRING) AS codigo_ibge_municipio,
+        UPPER(
+            TRIM(
+                CASE
+                    WHEN LENGTH(TRIM(COALESCE(municipioConvenente.uf.nome, ''))) = 2
+                        THEN municipioConvenente.uf.nome
+                    WHEN LENGTH(TRIM(COALESCE(municipioConvenente.uf.sigla, ''))) = 2
+                        THEN municipioConvenente.uf.sigla
+                    ELSE 'ND'
+                END
+            )
+        ) AS sigla_uf,
+        TRIM(COALESCE(municipioConvenente.nomeIBGE, 'NAO_INFORMADO')) AS nome_municipio
     FROM raw_convenios
     WHERE id IS NOT NULL
 ),
