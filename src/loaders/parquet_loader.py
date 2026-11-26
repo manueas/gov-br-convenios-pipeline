@@ -25,7 +25,15 @@ class ParquetLoader:
         target = Path(output_path)
         target.parent.mkdir(parents=True, exist_ok=True)
 
-        self._spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+        # self._spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+        
+        try:
+            self._spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+        except Exception as exc:
+            self._logger.warning(
+                "Não foi possível alterar 'spark.sql.sources.partitionOverwriteMode' neste runtime (ignorado): %s",
+                exc,
+            )
 
         writer = df.write.mode("overwrite").option("compression", "snappy")
         if partition_cols:
