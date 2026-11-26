@@ -170,8 +170,19 @@ class ConveniosPipeline:
         self._logger.info("=== ETAPA 4: DATA QUALITY GATE & EXPORTAÇÃO PARQUET ===")
         df_gold = self._storage.read_table("gold", "convenios_enriquecidos")
 
+        if self._settings.execution_env == "databricks":
+            cfg = self._settings.databricks
+            base_output_dir = Path(f"/Volumes/{cfg.catalog}/{cfg.schema_landing}/output")
+            self._spark.sql(f"CREATE SCHEMA IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}")
+            self._spark.sql(
+                f"CREATE VOLUME IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}.output"
+            )
+            base_output_dir.mkdir(parents=True, exist_ok=True)
+        else:
+            base_output_dir = Path(self._settings.output_dir)
+
         engine = DataQualityEngine(rules=build_gold_quality_rules())
-        reports_dir = self._settings.output_dir / "reports"
+        reports_dir = base_output_dir / "reports"
         report = engine.validate_and_export(
             df=df_gold,
             dataset_name="gold_convenios_enriquecidos",
@@ -180,7 +191,7 @@ class ConveniosPipeline:
             fail_on_critical=True,
         )
 
-        gold_output_path = self._settings.output_dir / "gold" / "convenios_enriquecidos"
+        gold_output_path = base_output_dir / "gold" / "convenios_enriquecidos"
         self._parquet_loader.save(
             df=df_gold,
             output_path=gold_output_path,
@@ -195,6 +206,7 @@ class ConveniosPipeline:
             "output_path": str(gold_output_path),
             "reports_dir": str(reports_dir),
         }
+
 
     def run_all(self) -> Dict[str, object]:
         """Executa o pipeline completo ponta a ponta."""
