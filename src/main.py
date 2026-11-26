@@ -1,0 +1,248 @@
+"""Entrypoint CLI e orquestrador POO do pipeline Medallion (Bronze -> Silver -> Gold -> DQ)."""
+
+import argparse
+from pathlib import Path
+from typing import Dict
+
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
+
+from src.config.settings import PipelineSettings
+from src.core.exceptions import PipelineError
+from src.core.http_client import RateLimiter, ResilientHTTPClient
+from src.core.logger import get_logger
+from src.core.spark_factory import SparkSessionFactory
+from src.extractors.bcb_extractor import BCBDolarExtractor
+from src.extractors.ibge_extractor import IBGEExtractor
+from src.extractors.transparencia_extractor import TransparenciaConveniosExtractor
+from src.loaders.parquet_loader import ParquetLoader
+from src.loaders.storage import StorageAdapter, StorageFactory
+from src.quality.validator import DataQualityEngine, build_gold_quality_rules
+from src.transformers.sql_runner import SQLTransformer
+
+
+class ConveniosPipeline:
+    """Orquestra as camadas Bronze, Silver, Gold, Data Quality e Exportação Parquet."""
+
+    def __init__(
+        self,
+        settings: PipelineSettings,
+        spark: SparkSession,
+        storage: StorageAdapter,
+        sql_dir: Path | str = "sql",
+    ) -> None:
+        self._settings = settings
+        self._spark = spark
+        self._storage = storage
+        self._transformer = SQLTransformer(spark=spark, sql_base_dir=sql_dir)
+        self._parquet_loader = ParquetLoader(spark=spark)
+        self._logger = get_logger(self.__class__.__name__)
+
+    def run_bronze(self) -> Dict[str, int]:
+        """Extrai das 3 APIs, salva JSON bruto na Landing e persiste tabelas Bronze."""
+        self._logger.info("=== ETAPA 1: INGESTÃO (LANDING -> BRONZE) ===")
+        cgu_limiter = RateLimiter(
+            calls_per_minute=self._settings.http.transparencia_rate_limit_per_min
+        )
+        cgu_client = ResilientHTTPClient(
+            timeout_seconds=self._settings.http.timeout_seconds,
+            max_retries=self._settings.http.max_retries,
+            backoff_factor=self._settings.http.backoff_factor,
+            rate_limiter=cgu_limiter,
+        )
+        open_client = ResilientHTTPClient(
+            timeout_seconds=self._settings.http.timeout_seconds,
+            max_retries=self._settings.http.max_retries,
+            backoff_factor=self._settings.http.backoff_factor,
+        )
+
+        try:
+            convenios = TransparenciaConveniosExtractor(
+                http_client=cgu_client,
+                api_key=self._settings.transparencia_api_key,
+                data_inicio=self._settings.data_inicio,
+                data_fim=self._settings.data_fim,
+                max_pages=self._settings.max_paginas_convenios,
+            ).extract()
+
+            ibge_data = IBGEExtractor(
+                http_client=open_client,
+                data_inicio=self._settings.data_inicio,
+                data_fim=self._settings.data_fim,
+            ).extract()
+
+            dolar = BCBDolarExtractor(
+                http_client=open_client,
+                data_inicio=self._settings.data_inicio,
+                data_fim=self._settings.data_fim,
+            ).extract()
+        finally:
+            cgu_client.close()
+            open_client.close()
+
+        datasets = {
+            "raw_convenios": convenios,
+            "raw_ibge_localidades": ibge_data["localidades"],
+            "raw_ibge_populacao": ibge_data["populacao_uf"],
+            "raw_ibge_ipca": ibge_data["ipca_regional"],
+            "raw_bcb_dolar": dolar,
+        }
+
+        counts: Dict[str, int] = {}
+        for name, payload in datasets.items():
+            if not payload:
+                raise PipelineError(f"Gate Bronze reprovado: fonte '{name}' retornou vazia.")
+            self._storage.write_raw_json(source_name=name, payload=payload)
+            df_raw = self._storage.read_raw_json(source_name=name)
+            df_bronze = df_raw.withColumn("_ingested_at_utc", F.current_timestamp()).withColumn(
+                "_source", F.lit(name)
+            )
+            self._storage.write_table(df=df_bronze, layer="bronze", table_name=name)
+            counts[name] = df_bronze.count()
+
+        self._logger.info("Etapa Bronze concluída com sucesso: %s", counts)
+        return counts
+
+    def run_silver(self) -> Dict[str, int]:
+        """Lê tabelas Bronze, executa scripts SQL Silver e persiste tabelas Silver."""
+        self._logger.info("=== ETAPA 2: TRANSFORMAÇÃO (BRONZE -> SILVER) ===")
+        raw_sources = [
+            "raw_convenios",
+            "raw_ibge_localidades",
+            "raw_ibge_populacao",
+            "raw_ibge_ipca",
+            "raw_bcb_dolar",
+        ]
+        self._transformer.register_views(
+            {name: self._storage.read_table("bronze", name) for name in raw_sources}
+        )
+
+        silver_jobs = [
+            ("silver_convenios", "silver/01_convenios_silver.sql"),
+            ("silver_ibge_localidades_pop", "silver/02_ibge_localidades_pop.sql"),
+            ("silver_ibge_ipca_regional", "silver/03_ibge_ipca_regional.sql"),
+            ("silver_bcb_dolar_mensal", "silver/04_bcb_dolar_mensal.sql"),
+        ]
+
+        counts: Dict[str, int] = {}
+        for table_name, sql_file in silver_jobs:
+            df_silver = self._transformer.run_sql_file(sql_file)
+            row_count = df_silver.count()
+            if row_count == 0:
+                raise PipelineError(
+                    f"Gate Silver reprovado: tabela '{table_name}' resultou em 0 registros."
+                )
+            self._storage.write_table(df=df_silver, layer="silver", table_name=table_name)
+            counts[table_name] = row_count
+
+        self._logger.info("Etapa Silver concluída com sucesso: %s", counts)
+        return counts
+
+    def run_gold(self) -> int:
+        """Lê tabelas Silver, executa enriquecimento Gold e persiste tabela Gold."""
+        self._logger.info("=== ETAPA 3: ENRIQUECIMENTO (SILVER -> GOLD) ===")
+        silver_tables = [
+            "silver_convenios",
+            "silver_ibge_localidades_pop",
+            "silver_ibge_ipca_regional",
+            "silver_bcb_dolar_mensal",
+        ]
+        self._transformer.register_views(
+            {name: self._storage.read_table("silver", name) for name in silver_tables}
+        )
+
+        df_gold = self._transformer.run_sql_file("gold/01_convenios_enriquecidos.sql")
+        row_count = df_gold.count()
+        if row_count == 0:
+            raise PipelineError("Gate Gold reprovado: camada Gold resultou em 0 registros.")
+
+        self._storage.write_table(
+            df=df_gold,
+            layer="gold",
+            table_name="convenios_enriquecidos",
+            partition_cols=["ano", "mes"],
+        )
+        self._logger.info("Etapa Gold concluída com sucesso: %d registros.", row_count)
+        return row_count
+
+    def run_quality_and_export(self) -> Dict[str, object]:
+        """Executa Data Quality Gate, salva relatório JSON/CSV e exporta Parquet final."""
+        self._logger.info("=== ETAPA 4: DATA QUALITY GATE & EXPORTAÇÃO PARQUET ===")
+        df_gold = self._storage.read_table("gold", "convenios_enriquecidos")
+
+        engine = DataQualityEngine(rules=build_gold_quality_rules())
+        reports_dir = self._settings.output_dir / "reports"
+        report = engine.validate_and_export(
+            df=df_gold,
+            dataset_name="gold_convenios_enriquecidos",
+            output_dir=reports_dir,
+            filename_prefix="data_quality_report",
+            fail_on_critical=True,
+        )
+
+        gold_output_path = self._settings.output_dir / "gold" / "convenios_enriquecidos"
+        self._parquet_loader.save(
+            df=df_gold,
+            output_path=gold_output_path,
+            partition_cols=["ano", "mes"],
+        )
+
+        return {
+            "status": "PASSED" if report.passed else "FAILED",
+            "total_rows": report.total_rows,
+            "passed_rules": report.passed_rules,
+            "total_rules": report.total_rules,
+            "output_path": str(gold_output_path),
+            "reports_dir": str(reports_dir),
+        }
+
+    def run_all(self) -> Dict[str, object]:
+        """Executa o pipeline completo ponta a ponta."""
+        bronze = self.run_bronze()
+        silver = self.run_silver()
+        gold_rows = self.run_gold()
+        quality = self.run_quality_and_export()
+        return {
+            "bronze": bronze,
+            "silver": silver,
+            "gold_rows": gold_rows,
+            "quality": quality,
+        }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Pipeline Medallion de Convênios Federais (CGU + IBGE + BCB)."
+    )
+    parser.add_argument(
+        "--step",
+        choices=["all", "bronze", "silver", "gold", "quality"],
+        default="all",
+        help="Etapa do pipeline a executar (padrão: all).",
+    )
+    args = parser.parse_args()
+
+    require_key = args.step in {"all", "bronze"}
+    settings = PipelineSettings.from_env(require_api_key=require_key)
+    spark = SparkSessionFactory.get_or_create(execution_env=settings.execution_env)
+    storage = StorageFactory.create(spark=spark, settings=settings)
+    pipeline = ConveniosPipeline(settings=settings, spark=spark, storage=storage)
+
+    try:
+        if args.step == "bronze":
+            pipeline.run_bronze()
+        elif args.step == "silver":
+            pipeline.run_silver()
+        elif args.step == "gold":
+            pipeline.run_gold()
+        elif args.step == "quality":
+            pipeline.run_quality_and_export()
+        else:
+            pipeline.run_all()
+    finally:
+        if settings.execution_env == "local":
+            spark.stop()
+
+
+if __name__ == "__main__":
+    main()
