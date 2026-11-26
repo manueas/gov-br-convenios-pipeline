@@ -172,12 +172,24 @@ class ConveniosPipeline:
 
         if self._settings.execution_env == "databricks":
             cfg = self._settings.databricks
-            base_output_dir = Path(f"/Volumes/{cfg.catalog}/{cfg.schema_landing}/output")
-            self._spark.sql(f"CREATE SCHEMA IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}")
-            self._spark.sql(
-                f"CREATE VOLUME IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}.output"
-            )
-            base_output_dir.mkdir(parents=True, exist_ok=True)
+            volume_dir = Path(f"/Volumes/{cfg.catalog}/{cfg.schema_landing}/output")
+            try:
+                self._spark.sql(
+                    f"CREATE SCHEMA IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}"
+                )
+                self._spark.sql(
+                    f"CREATE VOLUME IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}.output"
+                )
+                volume_dir.mkdir(parents=True, exist_ok=True)
+                base_output_dir = volume_dir
+            except OSError as exc:
+                self._logger.warning(
+                    "Volume '%s' indisponível via POSIX neste runtime (%s); usando /tmp/convenios_output.",
+                    volume_dir,
+                    exc,
+                )
+                base_output_dir = Path("/tmp/convenios_output")
+                base_output_dir.mkdir(parents=True, exist_ok=True)
         else:
             base_output_dir = Path(self._settings.output_dir)
 
@@ -192,11 +204,24 @@ class ConveniosPipeline:
         )
 
         gold_output_path = base_output_dir / "gold" / "convenios_enriquecidos"
-        self._parquet_loader.save(
-            df=df_gold,
-            output_path=gold_output_path,
-            partition_cols=["ano", "mes"],
-        )
+        try:
+            self._parquet_loader.save(
+                df=df_gold,
+                output_path=gold_output_path,
+                partition_cols=["ano", "mes"],
+            )
+            parquet_exported = True
+        except Exception as exc:
+            if self._settings.execution_env == "databricks":
+                self._logger.warning(
+                    "Exportação Parquet em '%s' não suportada neste runtime Databricks (%s). "
+                    "Tabela Delta Gold já persistida no Unity Catalog.",
+                    gold_output_path,
+                    exc,
+                )
+                parquet_exported = False
+            else:
+                raise
 
         return {
             "status": "PASSED" if report.passed else "FAILED",
@@ -205,7 +230,9 @@ class ConveniosPipeline:
             "total_rules": report.total_rules,
             "output_path": str(gold_output_path),
             "reports_dir": str(reports_dir),
+            "parquet_exported": parquet_exported,
         }
+
 
 
     def run_all(self) -> Dict[str, object]:
