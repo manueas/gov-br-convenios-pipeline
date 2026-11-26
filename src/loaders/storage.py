@@ -101,6 +101,9 @@ class DatabricksStorageAdapter(StorageAdapter):
         self._volume_base = Path(
             f"/Volumes/{self._cfg.catalog}/{self._cfg.schema_landing}/raw_apis"
         )
+        self._output_volume_base = Path(
+            f"/Volumes/{self._cfg.catalog}/{self._cfg.schema_landing}/output"
+        )
 
     def _schema_for_layer(self, layer: str) -> str:
         mapping = {
@@ -120,6 +123,16 @@ class DatabricksStorageAdapter(StorageAdapter):
     def _ensure_schema(self, layer: str) -> None:
         schema = self._schema_for_layer(layer)
         self._spark.sql(f"CREATE SCHEMA IF NOT EXISTS {self._cfg.catalog}.{schema}")
+
+    def ensure_output_base(self) -> Path:
+        """Garante o schema e o Volume de saída no Unity Catalog para artefatos da Etapa 4."""
+        self._ensure_schema("landing")
+        self._spark.sql(
+            f"CREATE VOLUME IF NOT EXISTS "
+            f"{self._cfg.catalog}.{self._cfg.schema_landing}.output"
+        )
+        self._output_volume_base.mkdir(parents=True, exist_ok=True)
+        return self._output_volume_base
 
     def write_raw_json(self, source_name: str, payload: Any) -> str:
         self._ensure_schema("landing")

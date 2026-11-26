@@ -17,3 +17,5 @@ derby.log
 .vscode/
 .idea/
 *.log
+.part*
+part*
