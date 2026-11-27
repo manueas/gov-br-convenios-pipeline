@@ -67,38 +67,19 @@ class DataQualityEngine:
         self._rules = rules
         self._logger = get_logger(self.__class__.__name__)
 
-    def _safe_cache(self, df: DataFrame) -> bool:
-        """Tenta fazer cache em memória (ignora silenciosamente em runtimes Serverless)."""
-        try:
-            df.cache()
-            return True
-        except Exception:
-            return False
-
-    def _safe_unpersist(self, df: DataFrame, was_cached: bool) -> None:
-        if was_cached:
-            try:
-                df.unpersist()
-            except Exception:
-                pass
-
     def validate(
         self,
         df: DataFrame,
         dataset_name: str,
     ) -> DataQualityReport:
-        """Avalia todas as regras configuradas e retorna o relatório consolidado."""
+        """Avalia todas as regras configuradas sem alterar o ciclo de vida do DataFrame."""
         self._logger.info(
             "Iniciando validações de Data Quality para '%s' (%d regras)...",
             dataset_name,
             len(self._rules),
         )
-        was_cached = self._safe_cache(df)
-        try:
-            total_rows = df.count()
-            results: List[RuleResult] = [rule.evaluate(df) for rule in self._rules]
-        finally:
-            self._safe_unpersist(df, was_cached)
+        total_rows = df.count()
+        results: List[RuleResult] = [rule.evaluate(df) for rule in self._rules]
 
         passed_rules = sum(1 for r in results if r.passed)
         failed_rules = len(results) - passed_rules

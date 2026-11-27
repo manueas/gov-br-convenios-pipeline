@@ -70,16 +70,17 @@ class ConveniosPipeline:
         self._parquet_loader = ParquetLoader(spark=spark)
         self._logger = get_logger(self.__class__.__name__)
 
-    @staticmethod
-    def _safe_cache(df: DataFrame) -> bool:
+    def _safe_cache(self, df: DataFrame) -> bool:
+        """Faz cache apenas em PySpark local (evita invalidar handles no Spark Connect Serverless)."""
+        if self._settings.execution_env == "databricks":
+            return False
         try:
             df.cache()
             return True
         except Exception:
             return False
 
-    @staticmethod
-    def _safe_unpersist(df: DataFrame, was_cached: bool) -> None:
+    def _safe_unpersist(self, df: DataFrame, was_cached: bool) -> None:
         if was_cached:
             try:
                 df.unpersist()

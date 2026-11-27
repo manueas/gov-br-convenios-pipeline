@@ -228,7 +228,30 @@ class DatabricksStorageAdapter(StorageAdapter):
         else:
             writer = writer.option("overwriteSchema", "true")
 
-        writer.saveAsTable(full_name)
+        try:
+            writer.saveAsTable(full_name)
+        except Exception as exc:
+            err_upper = str(exc).upper()
+            is_schema_conflict = partition_cols and any(
+                token in err_upper
+                for token in ("SCHEMA", "MERGE_FIELDS", "PARTITION_OVERWRITE", "DATA_TYPE")
+            )
+            if not is_schema_conflict:
+                raise
+            self._logger.warning(
+                "Evolução de schema detectada em '%s' com partitionOverwriteMode=dynamic (%s); "
+                "reaplicando escrita com overwriteSchema=true.",
+                full_name,
+                exc,
+            )
+            (
+                df.write.format("delta")
+                .mode("overwrite")
+                .option("overwriteSchema", "true")
+                .partitionBy(*partition_cols)
+                .saveAsTable(full_name)
+            )
+
         self._logger.info("Delta Table salva no Unity Catalog: %s", full_name)
         return full_name
 
