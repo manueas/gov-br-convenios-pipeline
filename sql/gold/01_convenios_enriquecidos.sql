@@ -30,10 +30,12 @@ base_enriquecida AS (
         c.numero_convenio,
         c.objeto_convenio,
         c.situacao,
+        c.tipo_instrumento,
         c.data_referencia,
         c.data_inicio_vigencia,
         c.data_fim_vigencia,
         c.data_publicacao,
+        c.data_ultima_liberacao,
         c.ano,
         c.mes,
         c.ano_mes,
@@ -50,10 +52,23 @@ base_enriquecida AS (
         u.populacao_uf,
         c.valor_global,
         c.valor_liberado,
+        c.valor_contrapartida,
+        c.valor_ultima_liberacao,
+        CAST(c.valor_global + c.valor_contrapartida AS DECIMAL(18, 2)) AS valor_total_projeto,
+        CASE
+            WHEN c.valor_global >= c.valor_liberado
+            THEN CAST(c.valor_global - c.valor_liberado AS DECIMAL(18, 2))
+            ELSE CAST(0.00 AS DECIMAL(18, 2))
+        END AS valor_pendente_liberacao,
         CASE
             WHEN c.valor_global > 0 THEN CAST(ROUND(c.valor_liberado / c.valor_global, 4) AS DOUBLE)
             ELSE CAST(0.0 AS DOUBLE)
         END AS taxa_execucao_financeira,
+        CASE
+            WHEN (c.valor_global + c.valor_contrapartida) > 0
+            THEN CAST(ROUND(c.valor_contrapartida * 100.0 / (c.valor_global + c.valor_contrapartida), 2) AS DOUBLE)
+            ELSE CAST(0.0 AS DOUBLE)
+        END AS taxa_contrapartida_pct,
         CASE
             WHEN u.populacao_uf > 0 THEN CAST(ROUND(c.valor_global / u.populacao_uf, 6) AS DOUBLE)
             ELSE NULL
@@ -63,6 +78,24 @@ base_enriquecida AS (
             THEN DATEDIFF(c.data_fim_vigencia, c.data_inicio_vigencia)
             ELSE NULL
         END AS duracao_vigencia_dias,
+        CASE
+            WHEN c.data_ultima_liberacao IS NOT NULL AND c.data_referencia IS NOT NULL
+            THEN DATEDIFF(c.data_referencia, c.data_ultima_liberacao)
+            ELSE NULL
+        END AS dias_desde_ultima_liberacao,
+        CASE
+            WHEN c.situacao = 'EM EXECUÇÃO'
+                 AND (
+                     c.valor_liberado = 0
+                     OR (
+                         c.data_ultima_liberacao IS NOT NULL
+                         AND c.data_referencia IS NOT NULL
+                         AND DATEDIFF(c.data_referencia, c.data_ultima_liberacao) > 180
+                     )
+                 )
+            THEN TRUE
+            ELSE FALSE
+        END AS flag_execucao_parada,
         CASE
             WHEN c.valor_global < 250000 THEN 'PEQUENO'
             WHEN c.valor_global < 1000000 THEN 'MEDIO'
@@ -75,6 +108,22 @@ base_enriquecida AS (
             WHEN ipca_br.ipca_mensal_pct IS NOT NULL THEN 'NACIONAL_FALLBACK'
             ELSE 'INDISPONIVEL'
         END AS tipo_referencia_ipca,
+        CASE
+            WHEN COALESCE(ipca_uf.ipca_mensal_pct, ipca_br.ipca_mensal_pct) IS NOT NULL
+            THEN CAST(
+                ROUND(
+                    (
+                        CASE
+                            WHEN c.valor_global >= c.valor_liberado
+                            THEN c.valor_global - c.valor_liberado
+                            ELSE CAST(0.00 AS DECIMAL(18, 2))
+                        END
+                    ) * (COALESCE(ipca_uf.ipca_mensal_pct, ipca_br.ipca_mensal_pct) / 100.0),
+                    2
+                ) AS DECIMAL(18, 2)
+            )
+            ELSE NULL
+        END AS erosao_inflacionaria_mensal_pendente_brl,
         d.dolar_ptax_medio,
         CASE
             WHEN d.dolar_ptax_medio > 0 THEN CAST(ROUND(c.valor_global / d.dolar_ptax_medio, 2) AS DECIMAL(18, 2))

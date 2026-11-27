@@ -1,0 +1,78 @@
+{
+  "dataset_name": "gold_mart_gargalos_execucao_orgao",
+  "executed_at_utc": "2026-11-27T19:03:35.084915+00:00",
+  "total_rows": 29,
+  "summary": {
+    "total_rules": 8,
+    "passed_rules": 8,
+    "failed_rules": 0,
+    "critical_failures": 0,
+    "status": "PASSED"
+  },
+  "results": [
+    {
+      "rule_name": "row_count_check",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 29,
+      "threshold": ">=1",
+      "details": "Total de registros (29) atende ao mínimo (1)."
+    },
+    {
+      "rule_name": "schema_validation",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 10,
+      "threshold": 10,
+      "details": "Schema validado com sucesso."
+    },
+    {
+      "rule_name": "uniqueness_ano_mes+orgao_maximo+tipo_instrumento+situacao",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Chave (ano_mes+orgao_maximo+tipo_instrumento+situacao) 100% única em 29 registros."
+    },
+    {
+      "rule_name": "null_ratio_orgao_maximo",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.0",
+      "details": "Coluna 'orgao_maximo' possui 0/29 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_valor_global_brl",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.0",
+      "details": "Coluna 'valor_global_brl' possui 0/29 nulos (0.00%)."
+    },
+    {
+      "rule_name": "range_check_qtd_convenios",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'qtd_convenios' estão dentro do intervalo [1, None]."
+    },
+    {
+      "rule_name": "range_check_valor_global_brl",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_global_brl' estão dentro do intervalo [0.0, None]."
+    },
+    {
+      "rule_name": "range_check_valor_pendente_liberacao_brl",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_pendente_liberacao_brl' estão dentro do intervalo [0.0, None]."
+    }
+  ]
+}

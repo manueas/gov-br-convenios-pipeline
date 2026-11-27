@@ -61,9 +61,13 @@ class StorageAdapter(ABC):
     def resolve_output_base_dir(self, fallback_dir: Path) -> Path:
         """Retorna o diretório base para relatórios e exportação Parquet."""
 
+    def set_table_comment(self, layer: str, table_name: str, comment: str) -> None:
+        """Registra metadado descritivo da tabela no catálogo (no-op em storage local)."""
+        return None
+
 
 class LocalStorageAdapter(StorageAdapter):
-    """Persistência local em disco (JSON na Landing e Parquet/Snappy no Medallion)."""
+    """Persistência local em disco (JSON na Landing e Parquet/Snappy compacto no Medallion)."""
 
     def __init__(self, spark: SparkSession, base_dir: Path | str = "data") -> None:
         super().__init__(spark=spark)
@@ -102,7 +106,8 @@ class LocalStorageAdapter(StorageAdapter):
         target_path.parent.mkdir(parents=True, exist_ok=True)
 
         self._spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
-        writer = df.write.mode("overwrite").option("compression", "snappy")
+        df_compact = df.repartition(*partition_cols) if partition_cols else df.coalesce(1)
+        writer = df_compact.write.mode("overwrite").option("compression", "snappy")
         if partition_cols:
             writer = writer.option("partitionOverwriteMode", "dynamic").partitionBy(*partition_cols)
         writer.parquet(str(target_path))
@@ -237,6 +242,18 @@ class DatabricksStorageAdapter(StorageAdapter):
             return bool(self._spark.catalog.tableExists(full_name))
         except Exception:
             return False
+
+    def set_table_comment(self, layer: str, table_name: str, comment: str) -> None:
+        """Adiciona documentação de governança da tabela no Unity Catalog Explorer."""
+        full_name = self._full_table_name(layer, table_name)
+        escaped = comment.replace("'", "\\'")
+        try:
+            self._spark.sql(f"COMMENT ON TABLE {full_name} IS '{escaped}'")
+            self._logger.info("Comentário registrado no Unity Catalog para %s.", full_name)
+        except Exception as exc:
+            self._logger.warning(
+                "Não foi possível aplicar COMMENT ON TABLE em %s (%s).", full_name, exc
+            )
 
 
 class StorageFactory:

@@ -1,10 +1,10 @@
 {
   "dataset_name": "gold_convenios_enriquecidos",
-  "executed_at_utc": "2026-11-27T18:32:11.953273+00:00",
+  "executed_at_utc": "2026-11-27T19:03:33.908166+00:00",
   "total_rows": 193,
   "summary": {
-    "total_rules": 19,
-    "passed_rules": 19,
+    "total_rules": 21,
+    "passed_rules": 21,
     "failed_rules": 0,
     "critical_failures": 0,
     "status": "PASSED"
@@ -22,8 +22,8 @@
       "rule_name": "schema_validation",
       "passed": true,
       "severity": "CRITICAL",
-      "metric_value": 12,
-      "threshold": 12,
+      "metric_value": 15,
+      "threshold": 15,
       "details": "Schema validado com sucesso."
     },
     {
@@ -129,6 +129,22 @@
       "metric_value": 0,
       "threshold": 0,
       "details": "Todos os valores de 'valor_liberado' estão dentro do intervalo [0.0, None]."
+    },
+    {
+      "rule_name": "range_check_valor_contrapartida",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_contrapartida' estão dentro do intervalo [0.0, None]."
+    },
+    {
+      "rule_name": "range_check_valor_pendente_liberacao",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_pendente_liberacao' estão dentro do intervalo [0.0, None]."
     },
     {
       "rule_name": "range_check_valor_global_usd",

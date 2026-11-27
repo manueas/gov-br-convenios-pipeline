@@ -207,15 +207,18 @@ class DataQualityEngine:
 
 
 def build_gold_quality_rules() -> List[DataQualityRule]:
-    """Retorna o conjunto padrão de regras de governança para a camada Gold."""
+    """Retorna o conjunto padrão de regras de governança para a Gold detalhada (OBT)."""
     expected_schema = {
         "id_convenio": "bigint",
         "ano": "int",
         "mes": "int",
         "ano_mes": "string",
         "sigla_uf": "string",
+        "tipo_instrumento": "string",
         "valor_global": "decimal",
         "valor_liberado": "decimal",
+        "valor_contrapartida": "decimal",
+        "valor_pendente_liberacao": "decimal",
         "taxa_execucao_financeira": "double",
         "ipca_mensal_pct": "double",
         "tipo_referencia_ipca": "string",
@@ -241,8 +244,72 @@ def build_gold_quality_rules() -> List[DataQualityRule]:
         ),
         RangeCheckRule(column="valor_global", min_value=0.0),
         RangeCheckRule(column="valor_liberado", min_value=0.0),
+        RangeCheckRule(column="valor_contrapartida", min_value=0.0),
+        RangeCheckRule(column="valor_pendente_liberacao", min_value=0.0),
         RangeCheckRule(column="valor_global_usd", min_value=0.0),
         RangeCheckRule(column="mes", min_value=1, max_value=12),
         RangeCheckRule(column="taxa_execucao_financeira", min_value=0.0, severity="WARNING"),
         RangeCheckRule(column="duracao_vigencia_dias", min_value=0, severity="WARNING"),
     ]
+
+
+def build_mart_equidade_quality_rules() -> List[DataQualityRule]:
+    """Regras de governança para o Data Mart Gold de Equidade Regional por UF/Mês."""
+    expected_schema = {
+        "ano": "int",
+        "mes": "int",
+        "ano_mes": "string",
+        "sigla_uf": "string",
+        "populacao_uf": "bigint",
+        "qtd_convenios": "bigint",
+        "valor_global_brl": "decimal",
+        "valor_liberado_brl": "decimal",
+        "taxa_execucao_ponderada_pct": "double",
+        "valor_per_capita_brl": "double",
+        "ipca_mensal_pct": "double",
+        "tipo_referencia_ipca": "string",
+        "dolar_ptax_medio": "decimal",
+    }
+    return [
+        RowCountRule(min_rows=1),
+        SchemaRule(expected_columns=expected_schema),
+        UniquenessRule(columns=["ano_mes", "sigla_uf"]),
+        NullRatioRule(column="sigla_uf", max_null_ratio=0.0),
+        AllowedValuesRule(column="sigla_uf", allowed_values=VALID_BR_UFS),
+        NullRatioRule(column="ipca_mensal_pct", max_null_ratio=0.05),
+        NullRatioRule(column="dolar_ptax_medio", max_null_ratio=0.05),
+        AllowedValuesRule(
+            column="tipo_referencia_ipca",
+            allowed_values={"REGIONAL_UF", "NACIONAL_FALLBACK"},
+        ),
+        RangeCheckRule(column="populacao_uf", min_value=1),
+        RangeCheckRule(column="valor_global_brl", min_value=0.0),
+        RangeCheckRule(column="qtd_convenios", min_value=1),
+    ]
+
+
+def build_mart_gargalos_quality_rules() -> List[DataQualityRule]:
+    """Regras de governança para o Data Mart Gold de Gargalos por Órgão/Instrumento."""
+    expected_schema = {
+        "ano": "int",
+        "mes": "int",
+        "ano_mes": "string",
+        "orgao_maximo": "string",
+        "tipo_instrumento": "string",
+        "situacao": "string",
+        "qtd_convenios": "bigint",
+        "valor_global_brl": "decimal",
+        "valor_pendente_liberacao_brl": "decimal",
+        "taxa_execucao_ponderada_pct": "double",
+    }
+    return [
+        RowCountRule(min_rows=1),
+        SchemaRule(expected_columns=expected_schema),
+        UniquenessRule(columns=["ano_mes", "orgao_maximo", "tipo_instrumento", "situacao"]),
+        NullRatioRule(column="orgao_maximo", max_null_ratio=0.0),
+        NullRatioRule(column="valor_global_brl", max_null_ratio=0.0),
+        RangeCheckRule(column="qtd_convenios", min_value=1),
+        RangeCheckRule(column="valor_global_brl", min_value=0.0),
+        RangeCheckRule(column="valor_pendente_liberacao_brl", min_value=0.0),
+    ]
+

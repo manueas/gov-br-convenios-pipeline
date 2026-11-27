@@ -1,6 +1,6 @@
 # Registro de Decisões de Arquitetura (ADRs)
 
-Este documento registra as decisões técnicas e de negócio tomadas durante a construção do pipeline **Raio-X de Convênios Federais vs. Contexto Geodemográfico e Macroeconômico**, servindo como referência de governança e material de estudo.
+Este documento registra as decisões técnicas e de negócio tomadas durante a construção do pipeline **Raio-X de Convênios Federais vs. Contexto Geodemográfico e Macroeconômico**, servindo como referência de arquitetura e governança.
 
 ---
 
@@ -52,3 +52,12 @@ Este documento registra as decisões técnicas e de negócio tomadas durante a c
 - **Contexto:** A API `/api-de-dados/convenios` filtra `dataInicial`/`dataFinal` sobre `dataReferencia` do snapshot, retornando convênios ativos cuja `dataInicioVigencia` remonta a anos anteriores (1996–2024). Usar `dataInicioVigencia` como chave de `JOIN` com IPCA/PTAX da janela extraída causava 0% de match e fragmentava a Gold em 76 micro-partições. Além disso, gravar diretamente na Gold antes do Quality Gate expunha dados não auditados.
 - **Decisão:** (1) Adotar `COALESCE(data_referencia, data_inicio_vigencia, data_publicacao)` como eixo temporal (`ano`, `mes`, `ano_mes`) para particionamento e cruzamento macroeconômico, preservando `data_inicio_vigencia`/`data_fim_vigencia` como colunas analíticas; (2) Eliminar sentinelas que mascaram nulos (`'ND'`, `'00000000000000'`) mantendo `NULL` real e validando completude dos joins (`ipca_mensal_pct`, `dolar_ptax_medio`, `valor_global_usd`) e domínio (`AllowedValuesRule`); (3) Persistir a etapa Gold primeiro em `convenios_enriquecidos_staging` e só publicar em `convenios_enriquecidos` e `output/gold/` após aprovação do `DataQualityEngine` (WAP).
 - **Consequências:** Cobertura de 100% no cruzamento macroeconômico, particionamento enxuto (`ano=2025/mes=1..3`), prevenção de *small files* e garantia real de que dados inválidos jamais chegam à camada Gold publicada.
+
+## ADR-010: Gold Multi-Produto (OBT + 2 Data Marts), Compactação Anti-*Small-Files* e Portabilidade de Tipos Complexos (`STRUCT/ARRAY/MAP` vs. `VARIANT`)
+- **Contexto:** Consumir apenas uma OBT (`convenios_enriquecidos`) em ferramentas de BI expõe analistas a erros clássicos de agregação (como somar `populacao_uf` repetida ou tirar média simples de `taxa_execucao_financeira`). Além disso, o padrão `spark.sql.shuffle.partitions=200` do Spark local fragmentava a Silver em 380 micro-arquivos Parquet e a Gold em 17 arquivos. Por fim, era necessário desaninhar payloads multinível (até 4 níveis + chaves dinâmicas de período no IBGE) mantendo compatibilidade total entre PySpark 3.5.3 local e Databricks.
+- **Decisão:**
+  1. **3 Tabelas Gold auditadas sob WAP (40 regras DQ ao todo):** manter `convenios_enriquecidos` (OBT) para drill-down e adicionar `mart_equidade_regional_uf` (grão `ano_mes + sigla_uf`) e `mart_gargalos_execucao_orgao` (grão `ano_mes + orgao_maximo + tipo_instrumento + situacao`), enriquecidos com `valor_contrapartida`, `tipo_instrumento`, `flag_execucao_parada` e `erosao_inflacionaria_mensal_pendente_brl`, além de `COMMENT ON TABLE` automático no Unity Catalog.
+  2. **Otimização de Storage:** configurar `spark.sql.shuffle.partitions=4` no ambiente local e compactar a escrita com `repartition(*partition_cols)` / `coalesce(1)` (reduzindo a Silver de 380 → 4 arquivos e cada tabela Gold para exatamente 1 arquivo `.parquet` por partição `ano/mes`).
+  3. **Tipos Complexos Portáveis:** optar por `STRUCT`, `ARRAY`, `MAP`, triplo `LATERAL VIEW EXPLODE` e `FROM_JSON(TO_JSON(...), 'MAP<STRING, STRING>')` em vez do tipo `VARIANT` (exclusivo de DBR 15.3+ / Spark 4.0+), preservando execução idêntica no PySpark 3.5.3 local, CI e Databricks.
+- **Consequências:** Data Products prontos para BI sem ambiguidade de cálculo, redução de 98,9% na quantidade de arquivos da Silver e 82,4% na Gold OBT, e 100% de portabilidade sem vendor lock-in.
+

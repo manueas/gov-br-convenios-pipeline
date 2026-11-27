@@ -18,3 +18,5 @@ derby.log
 .idea/
 *.log
 *.crc
+docs/guia_apresentacao.md
+docs/planejamento_e_checklist_do_projeto.md

@@ -29,8 +29,10 @@ class SparkSessionFactory:
         )
 
         if execution_env == "local":
-            builder = builder.master("local[*]").config(
-                "spark.ui.enabled", "false"
+            builder = (
+                builder.master("local[*]")
+                .config("spark.ui.enabled", "false")
+                .config("spark.sql.shuffle.partitions", "4")
             )
 
         spark = builder.getOrCreate()

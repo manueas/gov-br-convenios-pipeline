@@ -9,7 +9,7 @@ from src.core.logger import get_logger
 
 
 class ParquetLoader:
-    """Exporta datasets analíticos em Parquet + Snappy com overwrite dinâmico de partições."""
+    """Exporta datasets analíticos em Parquet + Snappy com overwrite dinâmico e compactação."""
 
     def __init__(self, spark: SparkSession) -> None:
         self._spark = spark
@@ -21,7 +21,7 @@ class ParquetLoader:
         output_path: Path | str,
         partition_cols: Optional[List[str]] = None,
     ) -> Path:
-        """Persiste o DataFrame de forma idempotente nas partições afetadas."""
+        """Persiste o DataFrame de forma idempotente (1 arquivo compacto por partição)."""
         target = Path(output_path)
         target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -34,7 +34,8 @@ class ParquetLoader:
                 exc,
             )
 
-        writer = df.write.mode("overwrite").option("compression", "snappy")
+        df_to_write = df.repartition(*partition_cols) if partition_cols else df.coalesce(1)
+        writer = df_to_write.write.mode("overwrite").option("compression", "snappy")
         if partition_cols:
             writer = writer.option("partitionOverwriteMode", "dynamic").partitionBy(*partition_cols)
 

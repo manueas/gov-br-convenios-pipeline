@@ -1,0 +1,102 @@
+{
+  "dataset_name": "gold_mart_equidade_regional_uf",
+  "executed_at_utc": "2026-11-27T19:03:34.581987+00:00",
+  "total_rows": 41,
+  "summary": {
+    "total_rules": 11,
+    "passed_rules": 11,
+    "failed_rules": 0,
+    "critical_failures": 0,
+    "status": "PASSED"
+  },
+  "results": [
+    {
+      "rule_name": "row_count_check",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 41,
+      "threshold": ">=1",
+      "details": "Total de registros (41) atende ao mínimo (1)."
+    },
+    {
+      "rule_name": "schema_validation",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 13,
+      "threshold": 13,
+      "details": "Schema validado com sucesso."
+    },
+    {
+      "rule_name": "uniqueness_ano_mes+sigla_uf",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Chave (ano_mes+sigla_uf) 100% única em 41 registros."
+    },
+    {
+      "rule_name": "null_ratio_sigla_uf",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.0",
+      "details": "Coluna 'sigla_uf' possui 0/41 nulos (0.00%)."
+    },
+    {
+      "rule_name": "allowed_values_sigla_uf",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'sigla_uf' pertencem ao domínio permitido."
+    },
+    {
+      "rule_name": "null_ratio_ipca_mensal_pct",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.05",
+      "details": "Coluna 'ipca_mensal_pct' possui 0/41 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_dolar_ptax_medio",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.05",
+      "details": "Coluna 'dolar_ptax_medio' possui 0/41 nulos (0.00%)."
+    },
+    {
+      "rule_name": "allowed_values_tipo_referencia_ipca",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'tipo_referencia_ipca' pertencem ao domínio permitido."
+    },
+    {
+      "rule_name": "range_check_populacao_uf",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'populacao_uf' estão dentro do intervalo [1, None]."
+    },
+    {
+      "rule_name": "range_check_valor_global_brl",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_global_brl' estão dentro do intervalo [0.0, None]."
+    },
+    {
+      "rule_name": "range_check_qtd_convenios",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'qtd_convenios' estão dentro do intervalo [1, None]."
+    }
+  ]
+}
