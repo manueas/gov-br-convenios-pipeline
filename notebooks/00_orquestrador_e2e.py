@@ -1,15 +1,19 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # 00 - Orquestrador Ponta a Ponta (Fail-Fast)
-# MAGIC Executa a suíte de testes unitários (`pytest`) como *Quality Gate* inicial e, se aprovado, dispara sequencialmente as 4 camadas do Medallion (`01 -> 02 -> 03 -> 04`).
+# MAGIC Executa o *Quality Gate* de testes unitários (`pytest`) compatíveis com o runtime Databricks (sem escrita de bytecode/cache no Workspace) e, se aprovado, dispara sequencialmente as 4 camadas do Medallion (`01 -> 02 -> 03 -> 04`, com WAP na etapa 04).
 
 # COMMAND ----------
 
 import builtins
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
+
+sys.dont_write_bytecode = True
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 repo_root = str(Path.cwd().parent)
 if repo_root not in sys.path:
@@ -17,7 +21,17 @@ if repo_root not in sys.path:
 
 import pytest
 
-exit_code = pytest.main([f"{repo_root}/tests", "-v"])
+# Executa os testes unitários puros no Databricks (os testes de integração PySpark local
+# com SparkContext/session.stop rodam automaticamente no CI e no ./run.sh).
+exit_code = pytest.main(
+    [
+        f"{repo_root}/tests/test_http_client.py",
+        f"{repo_root}/tests/test_extractors.py",
+        "-v",
+        "-p",
+        "no:cacheprovider",
+    ]
+)
 if exit_code != 0:
     raise RuntimeError(f"Quality Gate de testes unitários reprovado (exit_code={exit_code}).")
 
@@ -48,4 +62,6 @@ for notebook_path, timeout_sec in steps:
     execution_summary[notebook_path] = json.loads(raw_result) if raw_result else {"status": "OK"}
     print(f"Concluído {notebook_path}: {execution_summary[notebook_path]}")
 
-dbutils.notebook.exit(json.dumps({"status": "SUCCESS", "steps": execution_summary}, ensure_ascii=False))
+dbutils.notebook.exit(
+    json.dumps({"status": "SUCCESS", "steps": execution_summary}, ensure_ascii=False)
+)

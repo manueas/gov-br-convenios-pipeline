@@ -7,6 +7,7 @@ WITH localidades_flat AS (
         TRIM(microrregiao.mesorregiao.UF.nome) AS nome_uf,
         TRIM(microrregiao.mesorregiao.UF.regiao.nome) AS nome_regiao
     FROM raw_ibge_localidades
+    WHERE id IS NOT NULL
 ),
 populacao_exploded AS (
     SELECT
@@ -28,7 +29,7 @@ SELECT DISTINCT
     l.sigla_uf,
     l.nome_uf,
     l.nome_regiao,
-    COALESCE(p.populacao_uf, 0) AS populacao_uf
+    p.populacao_uf
 FROM localidades_flat l
 LEFT JOIN populacao_exploded p
     ON l.codigo_uf = p.codigo_uf

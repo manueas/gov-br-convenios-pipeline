@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, List, Optional
 
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
 
 from src.config.settings import PipelineSettings
 from src.core.exceptions import StorageError
@@ -18,6 +19,17 @@ class StorageAdapter(ABC):
     def __init__(self, spark: SparkSession) -> None:
         self._spark = spark
         self._logger = get_logger(self.__class__.__name__)
+
+    def _validate_no_corrupt_records(self, df: DataFrame, source_name: str) -> DataFrame:
+        """Falha imediatamente se o parser JSON detectar registros corrompidos."""
+        if "_corrupt_record" in df.columns:
+            corrupt_count = df.filter(F.col("_corrupt_record").isNotNull()).count()
+            if corrupt_count > 0:
+                raise StorageError(
+                    f"Detectados {corrupt_count} registros JSON corrompidos na fonte '{source_name}'."
+                )
+            df = df.drop("_corrupt_record")
+        return df
 
     @abstractmethod
     def write_raw_json(self, source_name: str, payload: Any) -> str:
@@ -40,6 +52,14 @@ class StorageAdapter(ABC):
     @abstractmethod
     def read_table(self, layer: str, table_name: str) -> DataFrame:
         """Lê uma tabela de uma camada Medallion."""
+
+    @abstractmethod
+    def table_exists(self, layer: str, table_name: str) -> bool:
+        """Indica se uma tabela já existe na camada informada."""
+
+    @abstractmethod
+    def resolve_output_base_dir(self, fallback_dir: Path) -> Path:
+        """Retorna o diretório base para relatórios e exportação Parquet."""
 
 
 class LocalStorageAdapter(StorageAdapter):
@@ -64,7 +84,12 @@ class LocalStorageAdapter(StorageAdapter):
         file_path = self._base_dir / "landing" / f"{source_name}.json"
         if not file_path.exists():
             raise StorageError(f"Arquivo JSON bruto não encontrado: {file_path}")
-        return self._spark.read.option("multiLine", "true").json(str(file_path))
+        df = (
+            self._spark.read.option("multiLine", "true")
+            .option("columnNameOfCorruptRecord", "_corrupt_record")
+            .json(str(file_path))
+        )
+        return self._validate_no_corrupt_records(df=df, source_name=source_name)
 
     def write_table(
         self,
@@ -79,7 +104,7 @@ class LocalStorageAdapter(StorageAdapter):
         self._spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
         writer = df.write.mode("overwrite").option("compression", "snappy")
         if partition_cols:
-            writer = writer.partitionBy(*partition_cols)
+            writer = writer.option("partitionOverwriteMode", "dynamic").partitionBy(*partition_cols)
         writer.parquet(str(target_path))
 
         self._logger.info("Tabela local [%s.%s] salva em: %s", layer, table_name, target_path)
@@ -90,6 +115,13 @@ class LocalStorageAdapter(StorageAdapter):
         if not target_path.exists():
             raise StorageError(f"Tabela local não encontrada: {target_path}")
         return self._spark.read.parquet(str(target_path))
+
+    def table_exists(self, layer: str, table_name: str) -> bool:
+        return (self._base_dir / layer / table_name).exists()
+
+    def resolve_output_base_dir(self, fallback_dir: Path) -> Path:
+        fallback_dir.mkdir(parents=True, exist_ok=True)
+        return fallback_dir
 
 
 class DatabricksStorageAdapter(StorageAdapter):
@@ -124,15 +156,26 @@ class DatabricksStorageAdapter(StorageAdapter):
         schema = self._schema_for_layer(layer)
         self._spark.sql(f"CREATE SCHEMA IF NOT EXISTS {self._cfg.catalog}.{schema}")
 
-    def ensure_output_base(self) -> Path:
-        """Garante o schema e o Volume de saída no Unity Catalog para artefatos da Etapa 4."""
-        self._ensure_schema("landing")
-        self._spark.sql(
-            f"CREATE VOLUME IF NOT EXISTS "
-            f"{self._cfg.catalog}.{self._cfg.schema_landing}.output"
-        )
-        self._output_volume_base.mkdir(parents=True, exist_ok=True)
-        return self._output_volume_base
+    def resolve_output_base_dir(self, fallback_dir: Path) -> Path:
+        """Garante o Volume de saída no Unity Catalog (com fallback POSIX para /tmp se restrito)."""
+        try:
+            self._ensure_schema("landing")
+            self._spark.sql(
+                f"CREATE VOLUME IF NOT EXISTS "
+                f"{self._cfg.catalog}.{self._cfg.schema_landing}.output"
+            )
+            self._output_volume_base.mkdir(parents=True, exist_ok=True)
+            return self._output_volume_base
+        except OSError as exc:
+            tmp_fallback = Path("/tmp/convenios_output")
+            self._logger.warning(
+                "Volume '%s' indisponível via POSIX neste runtime (%s); usando %s.",
+                self._output_volume_base,
+                exc,
+                tmp_fallback,
+            )
+            tmp_fallback.mkdir(parents=True, exist_ok=True)
+            return tmp_fallback
 
     def write_raw_json(self, source_name: str, payload: Any) -> str:
         self._ensure_schema("landing")
@@ -153,7 +196,12 @@ class DatabricksStorageAdapter(StorageAdapter):
         file_path = self._volume_base / f"{source_name}.json"
         if not file_path.exists():
             raise StorageError(f"Arquivo JSON não encontrado no Volume: {file_path}")
-        return self._spark.read.option("multiLine", "true").json(str(file_path))
+        df = (
+            self._spark.read.option("multiLine", "true")
+            .option("columnNameOfCorruptRecord", "_corrupt_record")
+            .json(str(file_path))
+        )
+        return self._validate_no_corrupt_records(df=df, source_name=source_name)
 
     def write_table(
         self,
@@ -169,6 +217,7 @@ class DatabricksStorageAdapter(StorageAdapter):
         if partition_cols:
             writer = (
                 writer.option("partitionOverwriteMode", "dynamic")
+                .option("mergeSchema", "true")
                 .partitionBy(*partition_cols)
             )
         else:
@@ -181,6 +230,13 @@ class DatabricksStorageAdapter(StorageAdapter):
     def read_table(self, layer: str, table_name: str) -> DataFrame:
         full_name = self._full_table_name(layer, table_name)
         return self._spark.table(full_name)
+
+    def table_exists(self, layer: str, table_name: str) -> bool:
+        full_name = self._full_table_name(layer, table_name)
+        try:
+            return bool(self._spark.catalog.tableExists(full_name))
+        except Exception:
+            return False
 
 
 class StorageFactory:

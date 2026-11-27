@@ -11,12 +11,14 @@ from src.loaders.parquet_loader import ParquetLoader
 
 @pytest.fixture(scope="module")
 def spark() -> SparkSession:
+    had_active = SparkSession.getActiveSession() is not None
     session = SparkSessionFactory.get_or_create(
         app_name="test-idempotency",
         execution_env="local",
     )
     yield session
-    session.stop()
+    if not had_active:
+        session.stop()
 
 
 def test_parquet_loader_dynamic_partition_overwrite_is_idempotent(

@@ -12,4 +12,7 @@ SELECT
     MAX(valor_ptax) AS dolar_ptax_max,
     COUNT(*) AS qtd_dias_uteis_cotacao
 FROM cotacoes_diarias
+WHERE data_cotacao IS NOT NULL
+  AND valor_ptax IS NOT NULL
+  AND valor_ptax > 0
 GROUP BY DATE_FORMAT(data_cotacao, 'yyyyMM')

@@ -1,5 +1,8 @@
-"""Cliente HTTP resiliente com rate-limiting, retry e backoff exponencial."""
+"""Cliente HTTP resiliente com rate-limiting, retry, backoff exponencial e jitter."""
 
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+import random
 from threading import Lock
 import time
 from typing import Any, Callable, Dict, Optional, Set
@@ -10,10 +13,15 @@ from src.core.exceptions import APIRequestError, RateLimitExceededError
 from src.core.logger import get_logger
 
 RETRYABLE_STATUS_CODES: Set[int] = {408, 429, 500, 502, 503, 504}
+RETRYABLE_EXCEPTIONS = (
+    requests.exceptions.Timeout,
+    requests.exceptions.ConnectionError,
+    requests.exceptions.ChunkedEncodingError,
+)
 
 
 class RateLimiter:
-    """Controla a taxa máxima de requisições por minuto (thread-safe)."""
+    """Controla a taxa máxima de requisições por minuto (thread-safe sem bloquear sleep sob lock)."""
 
     def __init__(
         self,
@@ -30,19 +38,22 @@ class RateLimiter:
         self._lock = Lock()
 
     def acquire(self) -> None:
-        """Aguarda o intervalo mínimo necessário antes de liberar a próxima requisição."""
+        """Reserva o próximo slot temporal sob lock e aguarda fora do lock quando necessário."""
         with self._lock:
             now = self._time_fn()
-            if self._last_call is not None:
-                elapsed = now - self._last_call
-                wait_time = self._min_interval - elapsed
-                if wait_time > 0:
-                    self._sleep_fn(wait_time)
-            self._last_call = self._time_fn()
+            if self._last_call is None:
+                self._last_call = now
+                wait_time = 0.0
+            else:
+                next_allowed = self._last_call + self._min_interval
+                wait_time = max(0.0, next_allowed - now)
+                self._last_call = max(now, next_allowed)
+        if wait_time > 0:
+            self._sleep_fn(wait_time)
 
 
 class ResilientHTTPClient:
-    """Cliente HTTP desacoplado com rate-limiting, retentativas e tratamento de erros."""
+    """Cliente HTTP desacoplado com rate-limiting, retentativas, jitter e tratamento de erros."""
 
     def __init__(
         self,
@@ -52,6 +63,8 @@ class ResilientHTTPClient:
         rate_limiter: Optional[RateLimiter] = None,
         session: Optional[requests.Session] = None,
         sleep_fn: Callable[[float], None] = time.sleep,
+        jitter_ratio: float = 0.0,
+        random_fn: Callable[[], float] = random.random,
     ) -> None:
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
@@ -59,6 +72,8 @@ class ResilientHTTPClient:
         self.rate_limiter = rate_limiter
         self._session = session or requests.Session()
         self._sleep_fn = sleep_fn
+        self._jitter_ratio = max(0.0, jitter_ratio)
+        self._random_fn = random_fn
         self._logger = get_logger(self.__class__.__name__)
 
     def _compute_wait_time(
@@ -66,15 +81,27 @@ class ResilientHTTPClient:
         attempt: int,
         retry_after_header: Optional[str] = None,
     ) -> float:
-        """Calcula o tempo de espera respeitando Retry-After ou backoff exponencial."""
+        """Calcula o tempo de espera respeitando Retry-After (segundos ou HTTP-date) ou backoff+jitter."""
         if retry_after_header:
             try:
                 parsed = float(retry_after_header)
                 if parsed > 0:
                     return parsed
             except ValueError:
-                pass
-        return self.backoff_factor * (2**attempt)
+                try:
+                    retry_dt = parsedate_to_datetime(retry_after_header)
+                    if retry_dt.tzinfo is None:
+                        retry_dt = retry_dt.replace(tzinfo=timezone.utc)
+                    delta = (retry_dt - datetime.now(timezone.utc)).total_seconds()
+                    if delta > 0:
+                        return delta
+                except (TypeError, ValueError):
+                    pass
+
+        base_wait = self.backoff_factor * (2**attempt)
+        if self._jitter_ratio > 0:
+            base_wait += base_wait * self._jitter_ratio * self._random_fn()
+        return base_wait
 
     def get_json(
         self,
@@ -142,7 +169,7 @@ class ResilientHTTPClient:
                     status_code=response.status_code,
                 )
 
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            except RETRYABLE_EXCEPTIONS as exc:
                 last_exception = exc
                 if attempt < self.max_retries:
                     wait_time = self._compute_wait_time(attempt=attempt)

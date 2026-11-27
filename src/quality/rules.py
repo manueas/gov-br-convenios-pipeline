@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
@@ -119,7 +119,24 @@ class NullRatioRule(DataQualityRule):
         self.max_null_ratio = max_null_ratio
 
     def evaluate(self, df: DataFrame) -> RuleResult:
-        total_rows = df.count()
+        if self.column not in df.columns:
+            return RuleResult(
+                rule_name=f"null_ratio_{self.column}",
+                passed=False,
+                severity=self.severity,
+                metric_value=1.0,
+                threshold=f"<={self.max_null_ratio}",
+                details=f"Coluna '{self.column}' não existe no DataFrame.",
+            )
+
+        agg_row = df.agg(
+            F.count(F.lit(1)).alias("total_rows"),
+            F.sum(F.when(F.col(self.column).isNull(), F.lit(1)).otherwise(F.lit(0))).alias(
+                "null_count"
+            ),
+        ).collect()[0]
+
+        total_rows = int(agg_row["total_rows"])
         if total_rows == 0:
             return RuleResult(
                 rule_name=f"null_ratio_{self.column}",
@@ -130,7 +147,7 @@ class NullRatioRule(DataQualityRule):
                 details=f"Não é possível avaliar null_ratio em dataset vazio (coluna={self.column}).",
             )
 
-        null_count = df.filter(F.col(self.column).isNull()).count()
+        null_count = int(agg_row["null_count"] or 0)
         null_ratio = round(null_count / total_rows, 6)
         passed = null_ratio <= self.max_null_ratio
 
@@ -158,11 +175,22 @@ class UniquenessRule(DataQualityRule):
         self.columns = columns
 
     def evaluate(self, df: DataFrame) -> RuleResult:
+        key_label = "+".join(self.columns)
+        missing = [c for c in self.columns if c not in df.columns]
+        if missing:
+            return RuleResult(
+                rule_name=f"uniqueness_{key_label}",
+                passed=False,
+                severity=self.severity,
+                metric_value=-1,
+                threshold=0,
+                details=f"Colunas da chave ausentes no DataFrame: {missing}.",
+            )
+
         total_rows = df.count()
         distinct_rows = df.select(*self.columns).distinct().count()
         duplicates = total_rows - distinct_rows
         passed = duplicates == 0
-        key_label = "+".join(self.columns)
 
         return RuleResult(
             rule_name=f"uniqueness_{key_label}",
@@ -194,19 +222,30 @@ class RangeCheckRule(DataQualityRule):
         self.max_value = max_value
 
     def evaluate(self, df: DataFrame) -> RuleResult:
-        non_null_df = df.filter(F.col(self.column).isNotNull())
-        condition = None
+        bounds = f"[{self.min_value}, {self.max_value}]"
+        if self.column not in df.columns:
+            return RuleResult(
+                rule_name=f"range_check_{self.column}",
+                passed=False,
+                severity=self.severity,
+                metric_value=-1,
+                threshold=0,
+                details=f"Coluna '{self.column}' não existe no DataFrame.",
+            )
 
+        condition = None
         if self.min_value is not None:
             condition = F.col(self.column) < self.min_value
         if self.max_value is not None:
             upper_cond = F.col(self.column) > self.max_value
             condition = upper_cond if condition is None else (condition | upper_cond)
 
-        out_of_range = non_null_df.filter(condition).count() if condition is not None else 0
-        passed = out_of_range == 0
-        bounds = f"[{self.min_value}, {self.max_value}]"
+        if condition is None:
+            out_of_range = 0
+        else:
+            out_of_range = df.filter(F.col(self.column).isNotNull() & condition).count()
 
+        passed = out_of_range == 0
         return RuleResult(
             rule_name=f"range_check_{self.column}",
             passed=passed,
@@ -217,5 +256,53 @@ class RangeCheckRule(DataQualityRule):
                 f"Todos os valores de '{self.column}' estão dentro do intervalo {bounds}."
                 if passed
                 else f"{out_of_range} registros de '{self.column}' fora do intervalo {bounds}."
+            ),
+        )
+
+
+class AllowedValuesRule(DataQualityRule):
+    """Valida se os valores de uma coluna pertencem ao domínio permitido."""
+
+    def __init__(
+        self,
+        column: str,
+        allowed_values: Iterable[Any],
+        allow_null: bool = False,
+        severity: str = "CRITICAL",
+    ) -> None:
+        super().__init__(severity=severity)
+        self.column = column
+        self.allowed_values: Set[Any] = set(allowed_values)
+        self.allow_null = allow_null
+
+    def evaluate(self, df: DataFrame) -> RuleResult:
+        if self.column not in df.columns:
+            return RuleResult(
+                rule_name=f"allowed_values_{self.column}",
+                passed=False,
+                severity=self.severity,
+                metric_value=-1,
+                threshold=0,
+                details=f"Coluna '{self.column}' não existe no DataFrame.",
+            )
+
+        allowed_list = list(self.allowed_values)
+        if self.allow_null:
+            invalid_cond = F.col(self.column).isNotNull() & ~F.col(self.column).isin(allowed_list)
+        else:
+            invalid_cond = F.col(self.column).isNull() | ~F.col(self.column).isin(allowed_list)
+
+        invalid_count = df.filter(invalid_cond).count()
+        passed = invalid_count == 0
+        return RuleResult(
+            rule_name=f"allowed_values_{self.column}",
+            passed=passed,
+            severity=self.severity,
+            metric_value=invalid_count,
+            threshold=0,
+            details=(
+                f"Todos os valores de '{self.column}' pertencem ao domínio permitido."
+                if passed
+                else f"{invalid_count} registros de '{self.column}' fora do domínio permitido."
             ),
         )

@@ -1,10 +1,10 @@
-"""Entrypoint CLI e orquestrador POO do pipeline Medallion (Bronze -> Silver -> Gold -> DQ)."""
+"""Entrypoint CLI e orquestrador POO do pipeline Medallion (Bronze -> Silver -> Gold -> WAP/DQ)."""
 
 import argparse
 from pathlib import Path
 from typing import Dict
 
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from src.config.settings import PipelineSettings
@@ -20,9 +20,12 @@ from src.loaders.storage import StorageAdapter, StorageFactory
 from src.quality.validator import DataQualityEngine, build_gold_quality_rules
 from src.transformers.sql_runner import SQLTransformer
 
+GOLD_STAGING_TABLE = "convenios_enriquecidos_staging"
+GOLD_PUBLISHED_TABLE = "convenios_enriquecidos"
+
 
 class ConveniosPipeline:
-    """Orquestra as camadas Bronze, Silver, Gold, Data Quality e Exportação Parquet."""
+    """Orquestra Bronze, Silver, Gold (staging), Data Quality Gate (WAP) e Exportação Parquet."""
 
     def __init__(
         self,
@@ -38,6 +41,22 @@ class ConveniosPipeline:
         self._parquet_loader = ParquetLoader(spark=spark)
         self._logger = get_logger(self.__class__.__name__)
 
+    @staticmethod
+    def _safe_cache(df: DataFrame) -> bool:
+        try:
+            df.cache()
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def _safe_unpersist(df: DataFrame, was_cached: bool) -> None:
+        if was_cached:
+            try:
+                df.unpersist()
+            except Exception:
+                pass
+
     def run_bronze(self) -> Dict[str, int]:
         """Extrai das 3 APIs, salva JSON bruto na Landing e persiste tabelas Bronze."""
         self._logger.info("=== ETAPA 1: INGESTÃO (LANDING -> BRONZE) ===")
@@ -49,11 +68,13 @@ class ConveniosPipeline:
             max_retries=self._settings.http.max_retries,
             backoff_factor=self._settings.http.backoff_factor,
             rate_limiter=cgu_limiter,
+            jitter_ratio=0.2,
         )
         open_client = ResilientHTTPClient(
             timeout_seconds=self._settings.http.timeout_seconds,
             max_retries=self._settings.http.max_retries,
             backoff_factor=self._settings.http.backoff_factor,
+            jitter_ratio=0.2,
         )
 
         try:
@@ -97,8 +118,12 @@ class ConveniosPipeline:
             df_bronze = df_raw.withColumn("_ingested_at_utc", F.current_timestamp()).withColumn(
                 "_source", F.lit(name)
             )
-            self._storage.write_table(df=df_bronze, layer="bronze", table_name=name)
-            counts[name] = df_bronze.count()
+            cached = self._safe_cache(df_bronze)
+            try:
+                counts[name] = df_bronze.count()
+                self._storage.write_table(df=df_bronze, layer="bronze", table_name=name)
+            finally:
+                self._safe_unpersist(df_bronze, cached)
 
         self._logger.info("Etapa Bronze concluída com sucesso: %s", counts)
         return counts
@@ -127,20 +152,24 @@ class ConveniosPipeline:
         counts: Dict[str, int] = {}
         for table_name, sql_file in silver_jobs:
             df_silver = self._transformer.run_sql_file(sql_file)
-            row_count = df_silver.count()
-            if row_count == 0:
-                raise PipelineError(
-                    f"Gate Silver reprovado: tabela '{table_name}' resultou em 0 registros."
-                )
-            self._storage.write_table(df=df_silver, layer="silver", table_name=table_name)
-            counts[table_name] = row_count
+            cached = self._safe_cache(df_silver)
+            try:
+                row_count = df_silver.count()
+                if row_count == 0:
+                    raise PipelineError(
+                        f"Gate Silver reprovado: tabela '{table_name}' resultou em 0 registros."
+                    )
+                self._storage.write_table(df=df_silver, layer="silver", table_name=table_name)
+                counts[table_name] = row_count
+            finally:
+                self._safe_unpersist(df_silver, cached)
 
         self._logger.info("Etapa Silver concluída com sucesso: %s", counts)
         return counts
 
     def run_gold(self) -> int:
-        """Lê tabelas Silver, executa enriquecimento Gold e persiste tabela Gold."""
-        self._logger.info("=== ETAPA 3: ENRIQUECIMENTO (SILVER -> GOLD) ===")
+        """Lê tabelas Silver, executa enriquecimento Gold e persiste em staging (WAP)."""
+        self._logger.info("=== ETAPA 3: ENRIQUECIMENTO (SILVER -> GOLD STAGING / WAP) ===")
         silver_tables = [
             "silver_convenios",
             "silver_ibge_localidades_pop",
@@ -152,46 +181,37 @@ class ConveniosPipeline:
         )
 
         df_gold = self._transformer.run_sql_file("gold/01_convenios_enriquecidos.sql")
-        row_count = df_gold.count()
-        if row_count == 0:
-            raise PipelineError("Gate Gold reprovado: camada Gold resultou em 0 registros.")
+        cached = self._safe_cache(df_gold)
+        try:
+            row_count = df_gold.count()
+            if row_count == 0:
+                raise PipelineError("Gate Gold reprovado: camada Gold resultou em 0 registros.")
 
-        self._storage.write_table(
-            df=df_gold,
-            layer="gold",
-            table_name="convenios_enriquecidos",
-            partition_cols=["ano", "mes"],
-        )
-        self._logger.info("Etapa Gold concluída com sucesso: %d registros.", row_count)
+            self._storage.write_table(
+                df=df_gold,
+                layer="gold",
+                table_name=GOLD_STAGING_TABLE,
+                partition_cols=["ano", "mes"],
+            )
+        finally:
+            self._safe_unpersist(df_gold, cached)
+
+        self._logger.info("Etapa Gold (staging) concluída com sucesso: %d registros.", row_count)
         return row_count
 
     def run_quality_and_export(self) -> Dict[str, object]:
-        """Executa Data Quality Gate, salva relatório JSON/CSV e exporta Parquet final."""
-        self._logger.info("=== ETAPA 4: DATA QUALITY GATE & EXPORTAÇÃO PARQUET ===")
-        df_gold = self._storage.read_table("gold", "convenios_enriquecidos")
+        """Executa Data Quality Gate (WAP), publica tabela Gold oficial e exporta Parquet final."""
+        self._logger.info("=== ETAPA 4: DATA QUALITY GATE (WAP) & PUBLICAÇÃO GOLD ===")
+        source_table = (
+            GOLD_STAGING_TABLE
+            if self._storage.table_exists("gold", GOLD_STAGING_TABLE)
+            else GOLD_PUBLISHED_TABLE
+        )
+        df_gold = self._storage.read_table("gold", source_table)
 
-        if self._settings.execution_env == "databricks":
-            cfg = self._settings.databricks
-            volume_dir = Path(f"/Volumes/{cfg.catalog}/{cfg.schema_landing}/output")
-            try:
-                self._spark.sql(
-                    f"CREATE SCHEMA IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}"
-                )
-                self._spark.sql(
-                    f"CREATE VOLUME IF NOT EXISTS {cfg.catalog}.{cfg.schema_landing}.output"
-                )
-                volume_dir.mkdir(parents=True, exist_ok=True)
-                base_output_dir = volume_dir
-            except OSError as exc:
-                self._logger.warning(
-                    "Volume '%s' indisponível via POSIX neste runtime (%s); usando /tmp/convenios_output.",
-                    volume_dir,
-                    exc,
-                )
-                base_output_dir = Path("/tmp/convenios_output")
-                base_output_dir.mkdir(parents=True, exist_ok=True)
-        else:
-            base_output_dir = Path(self._settings.output_dir)
+        base_output_dir = self._storage.resolve_output_base_dir(
+            fallback_dir=Path(self._settings.output_dir)
+        )
 
         engine = DataQualityEngine(rules=build_gold_quality_rules())
         reports_dir = base_output_dir / "reports"
@@ -203,7 +223,15 @@ class ConveniosPipeline:
             fail_on_critical=True,
         )
 
-        gold_output_path = base_output_dir / "gold" / "convenios_enriquecidos"
+        # Publicação oficial na camada Gold ocorre somente após aprovação do Quality Gate (WAP)
+        self._storage.write_table(
+            df=df_gold,
+            layer="gold",
+            table_name=GOLD_PUBLISHED_TABLE,
+            partition_cols=["ano", "mes"],
+        )
+
+        gold_output_path = base_output_dir / "gold" / GOLD_PUBLISHED_TABLE
         try:
             self._parquet_loader.save(
                 df=df_gold,
@@ -215,7 +243,7 @@ class ConveniosPipeline:
             if self._settings.execution_env == "databricks":
                 self._logger.warning(
                     "Exportação Parquet em '%s' não suportada neste runtime Databricks (%s). "
-                    "Tabela Delta Gold já persistida no Unity Catalog.",
+                    "Tabela Delta Gold já publicada no Unity Catalog.",
                     gold_output_path,
                     exc,
                 )
@@ -232,8 +260,6 @@ class ConveniosPipeline:
             "reports_dir": str(reports_dir),
             "parquet_exported": parquet_exported,
         }
-
-
 
     def run_all(self) -> Dict[str, object]:
         """Executa o pipeline completo ponta a ponta."""

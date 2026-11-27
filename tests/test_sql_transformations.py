@@ -10,12 +10,14 @@ from src.transformers.sql_runner import SQLTransformer
 
 @pytest.fixture(scope="module")
 def spark() -> SparkSession:
+    had_active = SparkSession.getActiveSession() is not None
     session = SparkSessionFactory.get_or_create(
         app_name="test-sql-transformations",
         execution_env="local",
     )
     yield session
-    session.stop()
+    if not had_active:
+        session.stop()
 
 
 def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
@@ -26,9 +28,10 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "id": 1001,
             "dimConvenio": {"numero": "90001/2025", "objeto": "Pavimentação"},
             "situacao": "Em execução",
-            "dataInicioVigencia": "10/01/2025",
-            "dataFinalVigencia": "10/07/2025",
-            "dataPublicacao": "12/01/2025",
+            "dataReferencia": "2025-01-31",
+            "dataInicioVigencia": "2023-06-10",
+            "dataFinalVigencia": "2025-07-10",
+            "dataPublicacao": "2023-06-12",
             "valor": 1000000.0,
             "valorLiberado": 500000.0,
             "unidadeGestora": {
@@ -47,9 +50,10 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
             "id": 1001,
             "dimConvenio": {"numero": "90001/2025", "objeto": "Pavimentação (duplicado antigo)"},
             "situacao": "Em execução",
-            "dataInicioVigencia": "10/01/2025",
-            "dataFinalVigencia": "10/07/2025",
-            "dataPublicacao": "11/01/2025",
+            "dataReferencia": "2025-01-15",
+            "dataInicioVigencia": "2023-06-10",
+            "dataFinalVigencia": "2025-07-10",
+            "dataPublicacao": "2023-06-11",
             "valor": 1000000.0,
             "valorLiberado": 200000.0,
             "unidadeGestora": {
@@ -66,11 +70,12 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
         },
         {
             "id": 1002,
-            "dimConvenio": {"numero": "90002/2025", "objeto": "Hospital Regional"},
+            "dimConvenio": {"numero": "90002/2025", "objeto": "   "},
             "situacao": "Em execução",
-            "dataInicioVigencia": "15/01/2025",
+            "dataReferencia": "2025-01-31",
+            "dataInicioVigencia": "15/01/2024",
             "dataFinalVigencia": "15/01/2026",
-            "dataPublicacao": "16/01/2025",
+            "dataPublicacao": "16/01/2024",
             "valor": 2000000.0,
             "valorLiberado": 1000000.0,
             "unidadeGestora": {
@@ -78,7 +83,7 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
                 "orgaoMaximo": {"nome": "Ministério da Saúde"},
             },
             "subfuncao": {"funcao": {"descricaoFuncao": "Saúde"}},
-            "convenente": {"nome": "Estado do Tocantins", "cnpjFormatado": "01.786.029/0001-03"},
+            "convenente": {"nome": "Estado do Tocantins", "cnpjFormatado": ""},
             "municipioConvenente": {
                 "codigoIBGE": "1721000",
                 "nomeIBGE": "PALMAS",
@@ -145,6 +150,7 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
     raw_dolar = [
         {"data": "02/01/2025", "valor": "6.0000"},
         {"data": "10/01/2025", "valor": "6.0000"},
+        {"data": "data_invalida", "valor": "abc"},
     ]
 
     def to_df(records: list[dict]) -> object:
@@ -166,6 +172,8 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
     silver_ipca = transformer.run_sql_file("silver/03_ibge_ipca_regional.sql")
     silver_dolar = transformer.run_sql_file("silver/04_bcb_dolar_mensal.sql")
 
+    assert silver_dolar.count() == 1  # registro BCB malformado deve ser descartado
+
     transformer.register_views(
         {
             "silver_convenios": silver_conv,
@@ -179,11 +187,21 @@ def test_silver_and_gold_sql_pipeline(spark: SparkSession) -> None:
     rows = {row["id_convenio"]: row.asDict() for row in gold_df.collect()}
 
     assert len(rows) == 2
+    # Alinhamento temporal por dataReferencia (2025-01) mesmo com vigência iniciada em 2023
+    assert rows[1001]["ano"] == 2025
+    assert rows[1001]["mes"] == 1
+    assert rows[1001]["ano_mes"] == "202501"
+    assert rows[1001]["nome_municipio"] == "Fortaleza"
     assert rows[1001]["tipo_referencia_ipca"] == "REGIONAL_UF"
     assert rows[1001]["ipca_mensal_pct"] == pytest.approx(0.25)
     assert rows[1001]["taxa_execucao_financeira"] == pytest.approx(0.5)
     assert float(rows[1001]["valor_global_usd"]) == pytest.approx(166666.67, rel=1e-2)
+    assert rows[1001]["qtd_convenios_convenente"] == 1
 
+    # String em branco tratada via NULLIF(TRIM(...), '') e CNPJ ausente não aglutinado em window function
+    assert rows[1002]["objeto_convenio"] == "NAO_INFORMADO"
+    assert rows[1002]["cnpj_convenente"] is None
+    assert rows[1002]["qtd_convenios_convenente"] is None
     assert rows[1002]["tipo_referencia_ipca"] == "NACIONAL_FALLBACK"
     assert rows[1002]["ipca_mensal_pct"] == pytest.approx(0.16)
     assert rows[1002]["nome_regiao"] == "Norte"

@@ -1,10 +1,28 @@
-WITH dim_uf AS (
+WITH dim_mun AS (
+    SELECT DISTINCT
+        codigo_ibge_municipio,
+        nome_municipio_ibge,
+        sigla_uf
+    FROM silver_ibge_localidades_pop
+    WHERE codigo_ibge_municipio IS NOT NULL
+),
+dim_uf AS (
     SELECT DISTINCT
         sigla_uf,
         nome_uf,
         nome_regiao,
         populacao_uf
     FROM silver_ibge_localidades_pop
+    WHERE sigla_uf IS NOT NULL
+),
+convenios_geo AS (
+    SELECT
+        c.*,
+        COALESCE(c.sigla_uf, m.sigla_uf) AS sigla_uf_resolvida,
+        COALESCE(m.nome_municipio_ibge, c.nome_municipio) AS nome_municipio_padronizado
+    FROM silver_convenios c
+    LEFT JOIN dim_mun m
+        ON c.codigo_ibge_municipio = m.codigo_ibge_municipio
 ),
 base_enriquecida AS (
     SELECT
@@ -12,6 +30,7 @@ base_enriquecida AS (
         c.numero_convenio,
         c.objeto_convenio,
         c.situacao,
+        c.data_referencia,
         c.data_inicio_vigencia,
         c.data_fim_vigencia,
         c.data_publicacao,
@@ -24,11 +43,11 @@ base_enriquecida AS (
         c.nome_convenente,
         c.cnpj_convenente,
         c.codigo_ibge_municipio,
-        c.nome_municipio,
-        c.sigla_uf,
+        c.nome_municipio_padronizado AS nome_municipio,
+        c.sigla_uf_resolvida AS sigla_uf,
         COALESCE(u.nome_uf, 'NAO_INFORMADO') AS nome_uf,
         COALESCE(u.nome_regiao, 'NAO_INFORMADO') AS nome_regiao,
-        COALESCE(u.populacao_uf, 0) AS populacao_uf,
+        u.populacao_uf,
         c.valor_global,
         c.valor_liberado,
         CASE
@@ -36,8 +55,8 @@ base_enriquecida AS (
             ELSE CAST(0.0 AS DOUBLE)
         END AS taxa_execucao_financeira,
         CASE
-            WHEN COALESCE(u.populacao_uf, 0) > 0 THEN ROUND(c.valor_global / u.populacao_uf, 6)
-            ELSE 0.0
+            WHEN u.populacao_uf > 0 THEN CAST(ROUND(c.valor_global / u.populacao_uf, 6) AS DOUBLE)
+            ELSE NULL
         END AS valor_per_capita_uf,
         CASE
             WHEN c.data_fim_vigencia IS NOT NULL AND c.data_inicio_vigencia IS NOT NULL
@@ -58,18 +77,18 @@ base_enriquecida AS (
         END AS tipo_referencia_ipca,
         d.dolar_ptax_medio,
         CASE
-            WHEN d.dolar_ptax_medio > 0 THEN ROUND(c.valor_global / d.dolar_ptax_medio, 2)
+            WHEN d.dolar_ptax_medio > 0 THEN CAST(ROUND(c.valor_global / d.dolar_ptax_medio, 2) AS DECIMAL(18, 2))
             ELSE NULL
         END AS valor_global_usd,
         CASE
-            WHEN d.dolar_ptax_medio > 0 THEN ROUND(c.valor_liberado / d.dolar_ptax_medio, 2)
+            WHEN d.dolar_ptax_medio > 0 THEN CAST(ROUND(c.valor_liberado / d.dolar_ptax_medio, 2) AS DECIMAL(18, 2))
             ELSE NULL
         END AS valor_liberado_usd
-    FROM silver_convenios c
+    FROM convenios_geo c
     LEFT JOIN dim_uf u
-        ON c.sigla_uf = u.sigla_uf
+        ON c.sigla_uf_resolvida = u.sigla_uf
     LEFT JOIN silver_ibge_ipca_regional ipca_uf
-        ON c.ano_mes = ipca_uf.ano_mes AND c.sigla_uf = ipca_uf.sigla_uf
+        ON c.ano_mes = ipca_uf.ano_mes AND c.sigla_uf_resolvida = ipca_uf.sigla_uf
     LEFT JOIN silver_ibge_ipca_regional ipca_br
         ON c.ano_mes = ipca_br.ano_mes AND ipca_br.sigla_uf = 'BR'
     LEFT JOIN silver_bcb_dolar_mensal d
@@ -77,7 +96,15 @@ base_enriquecida AS (
 )
 SELECT
     *,
-    COUNT(*) OVER (PARTITION BY cnpj_convenente) AS qtd_convenios_convenente,
-    ROUND(SUM(valor_global) OVER (PARTITION BY cnpj_convenente), 2) AS valor_total_convenente,
+    CASE
+        WHEN cnpj_convenente IS NOT NULL
+        THEN COUNT(*) OVER (PARTITION BY cnpj_convenente)
+        ELSE NULL
+    END AS qtd_convenios_convenente,
+    CASE
+        WHEN cnpj_convenente IS NOT NULL
+        THEN ROUND(SUM(valor_global) OVER (PARTITION BY cnpj_convenente), 2)
+        ELSE NULL
+    END AS valor_total_convenente,
     DENSE_RANK() OVER (PARTITION BY sigla_uf ORDER BY valor_global DESC) AS ranking_valor_na_uf
 FROM base_enriquecida

@@ -150,3 +150,42 @@ def test_settings_hides_api_key_in_repr(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("TRANSPARENCIA_API_KEY", "segredo_super_confidencial")
     settings = PipelineSettings.from_env(env_file="/tmp/nao_existe.env")
     assert "segredo_super_confidencial" not in repr(settings)
+
+
+def test_http_client_applies_jitter_when_configured() -> None:
+    session = MagicMock()
+    session.get.side_effect = [
+        _make_response(503, text="Service Unavailable"),
+        _make_response(200, json_data={"ok": True}),
+    ]
+    sleeps: list[float] = []
+
+    client = ResilientHTTPClient(
+        max_retries=2,
+        backoff_factor=1.0,
+        jitter_ratio=0.5,
+        random_fn=lambda: 0.5,
+        session=session,
+        sleep_fn=sleeps.append,
+    )
+    result = client.get_json("https://api.exemplo.gov.br/dados")
+
+    assert result == {"ok": True}
+    assert sleeps == [1.25]
+
+
+def test_settings_invalid_date_range_raises_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRANSPARENCIA_API_KEY", "token_valido")
+    monkeypatch.setenv("DATA_INICIO", "31/03/2025")
+    monkeypatch.setenv("DATA_FIM", "01/01/2025")
+    with pytest.raises(ConfigurationError):
+        PipelineSettings.from_env(env_file="/tmp/nao_existe.env")
+
+
+def test_settings_invalid_max_pages_raises_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRANSPARENCIA_API_KEY", "token_valido")
+    monkeypatch.setenv("DATA_INICIO", "01/01/2025")
+    monkeypatch.setenv("DATA_FIM", "31/01/2025")
+    monkeypatch.setenv("MAX_PAGINAS_CONVENIOS", "0")
+    with pytest.raises(ConfigurationError):
+        PipelineSettings.from_env(env_file="/tmp/nao_existe.env")

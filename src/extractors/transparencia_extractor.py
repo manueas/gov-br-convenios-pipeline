@@ -33,6 +33,10 @@ class TransparenciaConveniosExtractor(BaseExtractor):
         """Divide um intervalo DD/MM/YYYY em janelas mensais (limite da API CGU)."""
         start = datetime.strptime(data_inicio, "%d/%m/%Y")
         end = datetime.strptime(data_fim, "%d/%m/%Y")
+        if start > end:
+            raise ValueError(
+                f"data_inicio ({data_inicio}) não pode ser posterior a data_fim ({data_fim})."
+            )
         windows: List[Tuple[str, str]] = []
 
         curr = start
@@ -59,6 +63,7 @@ class TransparenciaConveniosExtractor(BaseExtractor):
         windows = self.build_monthly_windows(self._data_inicio, self._data_fim)
 
         for win_start, win_end in windows:
+            hit_page_limit = True
             for page in range(1, self._max_pages + 1):
                 params = {
                     "dataInicial": win_start,
@@ -79,6 +84,7 @@ class TransparenciaConveniosExtractor(BaseExtractor):
                 )
 
                 if not isinstance(payload, list) or len(payload) == 0:
+                    hit_page_limit = False
                     self._logger.info(
                         "Fim da paginação na janela %s..%s (página %d).",
                         win_start,
@@ -88,6 +94,15 @@ class TransparenciaConveniosExtractor(BaseExtractor):
                     break
 
                 records.extend(payload)
+
+            if hit_page_limit:
+                self._logger.warning(
+                    "Janela %s..%s atingiu o limite MAX_PAGINAS_CONVENIOS=%d; "
+                    "pode haver páginas adicionais não coletadas.",
+                    win_start,
+                    win_end,
+                    self._max_pages,
+                )
 
         self._logger.info("Total de convênios extraídos: %d", len(records))
         return records

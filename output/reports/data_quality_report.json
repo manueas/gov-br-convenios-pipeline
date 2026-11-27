@@ -1,10 +1,10 @@
 {
   "dataset_name": "gold_convenios_enriquecidos",
-  "executed_at_utc": "2026-11-26T18:02:21.411017+00:00",
+  "executed_at_utc": "2026-11-27T18:32:11.953273+00:00",
   "total_rows": 193,
   "summary": {
-    "total_rules": 12,
-    "passed_rules": 12,
+    "total_rules": 19,
+    "passed_rules": 19,
     "failed_rules": 0,
     "critical_failures": 0,
     "status": "PASSED"
@@ -22,8 +22,8 @@
       "rule_name": "schema_validation",
       "passed": true,
       "severity": "CRITICAL",
-      "metric_value": 9,
-      "threshold": 9,
+      "metric_value": 12,
+      "threshold": 12,
       "details": "Schema validado com sucesso."
     },
     {
@@ -67,12 +67,52 @@
       "details": "Coluna 'sigla_uf' possui 0/193 nulos (0.00%)."
     },
     {
+      "rule_name": "allowed_values_sigla_uf",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'sigla_uf' pertencem ao domínio permitido."
+    },
+    {
       "rule_name": "null_ratio_valor_global",
       "passed": true,
       "severity": "CRITICAL",
       "metric_value": 0.0,
       "threshold": "<=0.0",
       "details": "Coluna 'valor_global' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_ipca_mensal_pct",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.05",
+      "details": "Coluna 'ipca_mensal_pct' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_dolar_ptax_medio",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.05",
+      "details": "Coluna 'dolar_ptax_medio' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "null_ratio_valor_global_usd",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0.0,
+      "threshold": "<=0.05",
+      "details": "Coluna 'valor_global_usd' possui 0/193 nulos (0.00%)."
+    },
+    {
+      "rule_name": "allowed_values_tipo_referencia_ipca",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'tipo_referencia_ipca' pertencem ao domínio permitido."
     },
     {
       "rule_name": "range_check_valor_global",
@@ -91,6 +131,14 @@
       "details": "Todos os valores de 'valor_liberado' estão dentro do intervalo [0.0, None]."
     },
     {
+      "rule_name": "range_check_valor_global_usd",
+      "passed": true,
+      "severity": "CRITICAL",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'valor_global_usd' estão dentro do intervalo [0.0, None]."
+    },
+    {
       "rule_name": "range_check_mes",
       "passed": true,
       "severity": "CRITICAL",
@@ -105,6 +153,14 @@
       "metric_value": 0,
       "threshold": 0,
       "details": "Todos os valores de 'taxa_execucao_financeira' estão dentro do intervalo [0.0, None]."
+    },
+    {
+      "rule_name": "range_check_duracao_vigencia_dias",
+      "passed": true,
+      "severity": "WARNING",
+      "metric_value": 0,
+      "threshold": 0,
+      "details": "Todos os valores de 'duracao_vigencia_dias' estão dentro do intervalo [0, None]."
     }
   ]
 }

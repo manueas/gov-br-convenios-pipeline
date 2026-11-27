@@ -2,6 +2,9 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
+from src.core.exceptions import APIRequestError
 from src.extractors.bcb_extractor import BCBDolarExtractor
 from src.extractors.ibge_extractor import IBGEExtractor
 from src.extractors.transparencia_extractor import TransparenciaConveniosExtractor
@@ -82,3 +85,37 @@ def test_bcb_dolar_extractor_passes_period_params() -> None:
     assert kwargs["params"]["formato"] == "json"
     assert kwargs["params"]["dataInicial"] == "01/01/2025"
     assert kwargs["params"]["dataFinal"] == "31/03/2025"
+
+
+def test_bcb_dolar_extractor_rejects_non_list_payload() -> None:
+    mock_client = MagicMock()
+    mock_client.get_json.return_value = {"erro": "parametro invalido"}
+
+    extractor = BCBDolarExtractor(
+        http_client=mock_client,
+        data_inicio="01/01/2025",
+        data_fim="31/03/2025",
+    )
+    with pytest.raises(APIRequestError):
+        extractor.extract()
+
+
+def test_transparencia_build_monthly_windows_rejects_inverted_range() -> None:
+    with pytest.raises(ValueError):
+        TransparenciaConveniosExtractor.build_monthly_windows("31/03/2025", "01/01/2025")
+
+
+def test_ibge_ipca_chunks_periods_over_12_months() -> None:
+    mock_client = MagicMock()
+    mock_client.get_json.return_value = [{"id": "63", "resultados": []}]
+
+    extractor = IBGEExtractor(
+        http_client=mock_client,
+        data_inicio="01/01/2024",
+        data_fim="31/03/2025",
+    )
+    result = extractor.extract_ipca_regional()
+
+    assert mock_client.get_json.call_count == 2
+    assert len(result) == 2
+

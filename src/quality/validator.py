@@ -5,13 +5,14 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from pyspark.sql import DataFrame
 
 from src.core.exceptions import DataQualityError
 from src.core.logger import get_logger
 from src.quality.rules import (
+    AllowedValuesRule,
     DataQualityRule,
     NullRatioRule,
     RangeCheckRule,
@@ -20,6 +21,12 @@ from src.quality.rules import (
     SchemaRule,
     UniquenessRule,
 )
+
+VALID_BR_UFS: Set[str] = {
+    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO",
+    "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI",
+    "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+}
 
 
 @dataclass(frozen=True)
@@ -60,6 +67,21 @@ class DataQualityEngine:
         self._rules = rules
         self._logger = get_logger(self.__class__.__name__)
 
+    def _safe_cache(self, df: DataFrame) -> bool:
+        """Tenta fazer cache em memória (ignora silenciosamente em runtimes Serverless)."""
+        try:
+            df.cache()
+            return True
+        except Exception:
+            return False
+
+    def _safe_unpersist(self, df: DataFrame, was_cached: bool) -> None:
+        if was_cached:
+            try:
+                df.unpersist()
+            except Exception:
+                pass
+
     def validate(
         self,
         df: DataFrame,
@@ -71,8 +93,12 @@ class DataQualityEngine:
             dataset_name,
             len(self._rules),
         )
-        total_rows = df.count()
-        results: List[RuleResult] = [rule.evaluate(df) for rule in self._rules]
+        was_cached = self._safe_cache(df)
+        try:
+            total_rows = df.count()
+            results: List[RuleResult] = [rule.evaluate(df) for rule in self._rules]
+        finally:
+            self._safe_unpersist(df, was_cached)
 
         passed_rules = sum(1 for r in results if r.passed)
         failed_rules = len(results) - passed_rules
@@ -191,7 +217,10 @@ def build_gold_quality_rules() -> List[DataQualityRule]:
         "valor_global": "decimal",
         "valor_liberado": "decimal",
         "taxa_execucao_financeira": "double",
+        "ipca_mensal_pct": "double",
         "tipo_referencia_ipca": "string",
+        "dolar_ptax_medio": "decimal",
+        "valor_global_usd": "decimal",
     }
     return [
         RowCountRule(min_rows=1),
@@ -201,9 +230,19 @@ def build_gold_quality_rules() -> List[DataQualityRule]:
         NullRatioRule(column="ano", max_null_ratio=0.0),
         NullRatioRule(column="mes", max_null_ratio=0.0),
         NullRatioRule(column="sigla_uf", max_null_ratio=0.05),
+        AllowedValuesRule(column="sigla_uf", allowed_values=VALID_BR_UFS, allow_null=True),
         NullRatioRule(column="valor_global", max_null_ratio=0.0),
+        NullRatioRule(column="ipca_mensal_pct", max_null_ratio=0.05),
+        NullRatioRule(column="dolar_ptax_medio", max_null_ratio=0.05),
+        NullRatioRule(column="valor_global_usd", max_null_ratio=0.05),
+        AllowedValuesRule(
+            column="tipo_referencia_ipca",
+            allowed_values={"REGIONAL_UF", "NACIONAL_FALLBACK"},
+        ),
         RangeCheckRule(column="valor_global", min_value=0.0),
         RangeCheckRule(column="valor_liberado", min_value=0.0),
+        RangeCheckRule(column="valor_global_usd", min_value=0.0),
         RangeCheckRule(column="mes", min_value=1, max_value=12),
         RangeCheckRule(column="taxa_execucao_financeira", min_value=0.0, severity="WARNING"),
+        RangeCheckRule(column="duracao_vigencia_dias", min_value=0, severity="WARNING"),
     ]

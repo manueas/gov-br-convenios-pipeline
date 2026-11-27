@@ -1,4 +1,4 @@
-"""Testes unitários para o motor de Data Quality e exportação de relatórios."""
+"""Testes unitários para o motor de Data Quality, WAP e exportação de relatórios."""
 
 from decimal import Decimal
 import json
@@ -16,19 +16,24 @@ from pyspark.sql.types import (
     StructType,
 )
 
+from src.config.settings import PipelineSettings
 from src.core.exceptions import DataQualityError
 from src.core.spark_factory import SparkSessionFactory
+from src.loaders.storage import LocalStorageAdapter
+from src.main import ConveniosPipeline, GOLD_PUBLISHED_TABLE, GOLD_STAGING_TABLE
 from src.quality.validator import DataQualityEngine, build_gold_quality_rules
 
 
 @pytest.fixture(scope="module")
 def spark() -> SparkSession:
+    had_active = SparkSession.getActiveSession() is not None
     session = SparkSessionFactory.get_or_create(
         app_name="test-quality-engine",
         execution_env="local",
     )
     yield session
-    session.stop()
+    if not had_active:
+        session.stop()
 
 
 def _gold_schema() -> StructType:
@@ -42,7 +47,11 @@ def _gold_schema() -> StructType:
             StructField("valor_global", DecimalType(18, 2), True),
             StructField("valor_liberado", DecimalType(18, 2), True),
             StructField("taxa_execucao_financeira", DoubleType(), True),
+            StructField("duracao_vigencia_dias", IntegerType(), True),
+            StructField("ipca_mensal_pct", DoubleType(), True),
             StructField("tipo_referencia_ipca", StringType(), True),
+            StructField("dolar_ptax_medio", DecimalType(10, 4), True),
+            StructField("valor_global_usd", DecimalType(18, 2), True),
         ]
     )
 
@@ -52,8 +61,16 @@ def test_quality_engine_passes_and_exports_json_and_csv(
     tmp_path: Path,
 ) -> None:
     data = [
-        (1, 2025, 1, "202501", "CE", Decimal("1000.00"), Decimal("500.00"), 0.5, "REGIONAL_UF"),
-        (2, 2025, 2, "202502", "TO", Decimal("2000.00"), Decimal("1000.00"), 0.5, "NACIONAL_FALLBACK"),
+        (
+            1, 2025, 1, "202501", "CE",
+            Decimal("1000.00"), Decimal("500.00"), 0.5, 365,
+            0.25, "REGIONAL_UF", Decimal("6.0000"), Decimal("166.67"),
+        ),
+        (
+            2, 2025, 2, "202502", "TO",
+            Decimal("2000.00"), Decimal("1000.00"), 0.5, 180,
+            0.16, "NACIONAL_FALLBACK", Decimal("5.8000"), Decimal("344.83"),
+        ),
     ]
     df = spark.createDataFrame(data, schema=_gold_schema())
 
@@ -78,13 +95,21 @@ def test_quality_engine_passes_and_exports_json_and_csv(
     assert parsed["total_rows"] == 2
 
 
-def test_quality_engine_fails_on_duplicate_and_negative_value_but_saves_report(
+def test_quality_engine_fails_on_duplicate_negative_and_missing_enrichment_but_saves_report(
     spark: SparkSession,
     tmp_path: Path,
 ) -> None:
     data = [
-        (1, 2025, 1, "202501", "CE", Decimal("-50.00"), Decimal("0.00"), 0.0, "REGIONAL_UF"),
-        (1, 2025, 13, "202513", "CE", Decimal("100.00"), Decimal("50.00"), 0.5, "REGIONAL_UF"),
+        (
+            1, 2025, 1, "202501", "ND",
+            Decimal("-50.00"), Decimal("0.00"), 0.0, -10,
+            None, "INDISPONIVEL", None, None,
+        ),
+        (
+            1, 2025, 13, "202513", "CE",
+            Decimal("100.00"), Decimal("50.00"), 0.5, 30,
+            None, "INDISPONIVEL", None, None,
+        ),
     ]
     df = spark.createDataFrame(data, schema=_gold_schema())
 
@@ -106,3 +131,48 @@ def test_quality_engine_fails_on_duplicate_and_negative_value_but_saves_report(
     assert "uniqueness_id_convenio" in failed_rules
     assert "range_check_valor_global" in failed_rules
     assert "range_check_mes" in failed_rules
+    assert "allowed_values_sigla_uf" in failed_rules
+    assert "allowed_values_tipo_referencia_ipca" in failed_rules
+    assert "null_ratio_ipca_mensal_pct" in failed_rules
+    assert "null_ratio_dolar_ptax_medio" in failed_rules
+
+
+def test_wap_blocks_gold_publication_when_quality_gate_fails(
+    spark: SparkSession,
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path / "data"
+    output_dir = tmp_path / "output"
+    settings = PipelineSettings(
+        transparencia_api_key="dummy",
+        execution_env="local",
+        output_dir=output_dir,
+        local_data_dir=data_dir,
+    )
+    storage = LocalStorageAdapter(spark=spark, base_dir=data_dir)
+
+    bad_staging_df = spark.createDataFrame(
+        [
+            (
+                1, 2025, 1, "202501", "CE",
+                Decimal("1000.00"), Decimal("500.00"), 0.5, 30,
+                None, "INDISPONIVEL", None, None,
+            )
+        ],
+        schema=_gold_schema(),
+    )
+    storage.write_table(
+        df=bad_staging_df,
+        layer="gold",
+        table_name=GOLD_STAGING_TABLE,
+        partition_cols=["ano", "mes"],
+    )
+
+    pipeline = ConveniosPipeline(settings=settings, spark=spark, storage=storage)
+    with pytest.raises(DataQualityError):
+        pipeline.run_quality_and_export()
+
+    # Relatório foi salvo, mas tabela Gold oficial e Parquet final NÃO foram publicados (WAP)
+    assert (output_dir / "reports" / "data_quality_report.json").exists()
+    assert not storage.table_exists("gold", GOLD_PUBLISHED_TABLE)
+    assert not (output_dir / "gold" / GOLD_PUBLISHED_TABLE).exists()
