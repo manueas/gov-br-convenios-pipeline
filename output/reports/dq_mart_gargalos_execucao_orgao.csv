@@ -1,9 +1,9 @@
 dataset_name,executed_at_utc,rule_name,severity,passed,metric_value,threshold,details
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,row_count_check,CRITICAL,True,29,>=1,Total de registros (29) atende ao mínimo (1).
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,schema_validation,CRITICAL,True,10,10,Schema validado com sucesso.
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,uniqueness_ano_mes+orgao_maximo+tipo_instrumento+situacao,CRITICAL,True,0,0,Chave (ano_mes+orgao_maximo+tipo_instrumento+situacao) 100% única em 29 registros.
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,null_ratio_orgao_maximo,CRITICAL,True,0.0,<=0.0,Coluna 'orgao_maximo' possui 0/29 nulos (0.00%).
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,null_ratio_valor_global_brl,CRITICAL,True,0.0,<=0.0,Coluna 'valor_global_brl' possui 0/29 nulos (0.00%).
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,range_check_qtd_convenios,CRITICAL,True,0,0,"Todos os valores de 'qtd_convenios' estão dentro do intervalo [1, None]."
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,range_check_valor_global_brl,CRITICAL,True,0,0,"Todos os valores de 'valor_global_brl' estão dentro do intervalo [0.0, None]."
-gold_mart_gargalos_execucao_orgao,2026-11-27T19:03:35.084915+00:00,range_check_valor_pendente_liberacao_brl,CRITICAL,True,0,0,"Todos os valores de 'valor_pendente_liberacao_brl' estão dentro do intervalo [0.0, None]."
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,row_count_check,CRITICAL,True,29,>=1,Total de registros (29) atende ao mínimo (1).
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,schema_validation,CRITICAL,True,10,10,Schema validado com sucesso.
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,uniqueness_ano_mes+orgao_maximo+tipo_instrumento+situacao,CRITICAL,True,0,0,Chave (ano_mes+orgao_maximo+tipo_instrumento+situacao) 100% única em 29 registros.
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,null_ratio_orgao_maximo,CRITICAL,True,0.0,<=0.0,Coluna 'orgao_maximo' possui 0/29 nulos (0.00%).
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,null_ratio_valor_global_brl,CRITICAL,True,0.0,<=0.0,Coluna 'valor_global_brl' possui 0/29 nulos (0.00%).
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,range_check_qtd_convenios,CRITICAL,True,0,0,"Todos os valores de 'qtd_convenios' estão dentro do intervalo [1, None]."
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,range_check_valor_global_brl,CRITICAL,True,0,0,"Todos os valores de 'valor_global_brl' estão dentro do intervalo [0.0, None]."
+gold_mart_gargalos_execucao_orgao,2026-11-27T20:07:07.510946+00:00,range_check_valor_pendente_liberacao_brl,CRITICAL,True,0,0,"Todos os valores de 'valor_pendente_liberacao_brl' estão dentro do intervalo [0.0, None]."

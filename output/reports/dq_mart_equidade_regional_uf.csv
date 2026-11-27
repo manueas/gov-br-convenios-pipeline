@@ -1,12 +1,12 @@
 dataset_name,executed_at_utc,rule_name,severity,passed,metric_value,threshold,details
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,row_count_check,CRITICAL,True,41,>=1,Total de registros (41) atende ao mínimo (1).
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,schema_validation,CRITICAL,True,13,13,Schema validado com sucesso.
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,uniqueness_ano_mes+sigla_uf,CRITICAL,True,0,0,Chave (ano_mes+sigla_uf) 100% única em 41 registros.
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,null_ratio_sigla_uf,CRITICAL,True,0.0,<=0.0,Coluna 'sigla_uf' possui 0/41 nulos (0.00%).
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,allowed_values_sigla_uf,CRITICAL,True,0,0,Todos os valores de 'sigla_uf' pertencem ao domínio permitido.
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,null_ratio_ipca_mensal_pct,CRITICAL,True,0.0,<=0.05,Coluna 'ipca_mensal_pct' possui 0/41 nulos (0.00%).
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,null_ratio_dolar_ptax_medio,CRITICAL,True,0.0,<=0.05,Coluna 'dolar_ptax_medio' possui 0/41 nulos (0.00%).
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,allowed_values_tipo_referencia_ipca,CRITICAL,True,0,0,Todos os valores de 'tipo_referencia_ipca' pertencem ao domínio permitido.
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,range_check_populacao_uf,CRITICAL,True,0,0,"Todos os valores de 'populacao_uf' estão dentro do intervalo [1, None]."
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,range_check_valor_global_brl,CRITICAL,True,0,0,"Todos os valores de 'valor_global_brl' estão dentro do intervalo [0.0, None]."
-gold_mart_equidade_regional_uf,2026-11-27T19:03:34.581987+00:00,range_check_qtd_convenios,CRITICAL,True,0,0,"Todos os valores de 'qtd_convenios' estão dentro do intervalo [1, None]."
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,row_count_check,CRITICAL,True,41,>=1,Total de registros (41) atende ao mínimo (1).
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,schema_validation,CRITICAL,True,13,13,Schema validado com sucesso.
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,uniqueness_ano_mes+sigla_uf,CRITICAL,True,0,0,Chave (ano_mes+sigla_uf) 100% única em 41 registros.
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,null_ratio_sigla_uf,CRITICAL,True,0.0,<=0.0,Coluna 'sigla_uf' possui 0/41 nulos (0.00%).
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,allowed_values_sigla_uf,CRITICAL,True,0,0,Todos os valores de 'sigla_uf' pertencem ao domínio permitido.
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,null_ratio_ipca_mensal_pct,CRITICAL,True,0.0,<=0.05,Coluna 'ipca_mensal_pct' possui 0/41 nulos (0.00%).
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,null_ratio_dolar_ptax_medio,CRITICAL,True,0.0,<=0.05,Coluna 'dolar_ptax_medio' possui 0/41 nulos (0.00%).
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,allowed_values_tipo_referencia_ipca,CRITICAL,True,0,0,Todos os valores de 'tipo_referencia_ipca' pertencem ao domínio permitido.
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,range_check_populacao_uf,CRITICAL,True,0,0,"Todos os valores de 'populacao_uf' estão dentro do intervalo [1, None]."
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,range_check_valor_global_brl,CRITICAL,True,0,0,"Todos os valores de 'valor_global_brl' estão dentro do intervalo [0.0, None]."
+gold_mart_equidade_regional_uf,2026-11-27T20:07:06.997668+00:00,range_check_qtd_convenios,CRITICAL,True,0,0,"Todos os valores de 'qtd_convenios' estão dentro do intervalo [1, None]."

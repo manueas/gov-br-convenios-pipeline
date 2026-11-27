@@ -105,10 +105,10 @@ Copie [`.env.example`](.env.example) para `.env` e preencha sua chave (`.env` es
 | `TRANSPARENCIA_RATE_LIMIT_PER_MIN` | Não | `60` | Limite máximo de chamadas por minuto à API da CGU (`>= 1`). |
 | `EXECUTION_ENV` | Não | `local` | Ambiente de execução: `local` (PySpark/Parquet) ou `databricks` (Unity Catalog/Delta). |
 | `DATABRICKS_CATALOG` | Não | `workspace` | Catálogo do Unity Catalog usado quando `EXECUTION_ENV=databricks`. |
-| `DATABRICKS_SCHEMA_LANDING` | Não | `landing` | Schema de Volumes Landing/Output no Unity Catalog. |
+| `DATABRICKS_SCHEMA_LANDING` | Não | `landing` | Schema do Volume `raw_apis` (JSONs brutos de entrada) no Unity Catalog. |
 | `DATABRICKS_SCHEMA_BRONZE` | Não | `bronze` | Schema das Delta Tables Bronze. |
 | `DATABRICKS_SCHEMA_SILVER` | Não | `silver` | Schema das Delta Tables Silver. |
-| `DATABRICKS_SCHEMA_GOLD` | Não | `gold` | Schema das Delta Tables Gold (staging e publicadas). |
+| `DATABRICKS_SCHEMA_GOLD` | Não | `gold` | Schema das Delta Tables Gold (staging/publicadas) e do Volume `output` (Parquet + relatórios DQ). |
 | `OUTPUT_DIR` | Não | `output` | Diretório local de saída dos datasets Parquet e dos relatórios de qualidade. |
 
 ---

@@ -139,7 +139,7 @@ class DatabricksStorageAdapter(StorageAdapter):
             f"/Volumes/{self._cfg.catalog}/{self._cfg.schema_landing}/raw_apis"
         )
         self._output_volume_base = Path(
-            f"/Volumes/{self._cfg.catalog}/{self._cfg.schema_landing}/output"
+            f"/Volumes/{self._cfg.catalog}/{self._cfg.schema_gold}/output"
         )
 
     def _schema_for_layer(self, layer: str) -> str:
@@ -162,12 +162,12 @@ class DatabricksStorageAdapter(StorageAdapter):
         self._spark.sql(f"CREATE SCHEMA IF NOT EXISTS {self._cfg.catalog}.{schema}")
 
     def resolve_output_base_dir(self, fallback_dir: Path) -> Path:
-        """Garante o Volume de saída no Unity Catalog (com fallback POSIX para /tmp se restrito)."""
+        """Garante o Volume de saída no schema Gold do Unity Catalog (com fallback para /tmp)."""
         try:
-            self._ensure_schema("landing")
+            self._ensure_schema("gold")
             self._spark.sql(
                 f"CREATE VOLUME IF NOT EXISTS "
-                f"{self._cfg.catalog}.{self._cfg.schema_landing}.output"
+                f"{self._cfg.catalog}.{self._cfg.schema_gold}.output"
             )
             self._output_volume_base.mkdir(parents=True, exist_ok=True)
             return self._output_volume_base
